@@ -8,6 +8,7 @@ import 'screens/people_screen.dart';
 import 'screens/budgets_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/db.dart';
+import 'services/reminders.dart';
 import 'state.dart';
 import 'theme.dart';
 
@@ -22,8 +23,19 @@ Future<void> main() async {
   final db = await AppDb.open();
   final state = AppState(db);
   await state.load();
+  await Reminders.init();
+  // A tapped "hasn't paid you back" reminder opens that friend.
+  Reminders.onOpen = (id) =>
+      navKey.currentState?.push(MaterialPageRoute(builder: (_) => PersonScreen(personId: id)));
   runApp(AppScope(state: state, child: const MoneyApp()));
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final id = Reminders.launchPersonId;
+    Reminders.launchPersonId = null;
+    if (id != null) Reminders.onOpen?.call(id);
+  });
 }
+
+final navKey = GlobalKey<NavigatorState>();
 
 class MoneyApp extends StatelessWidget {
   const MoneyApp({super.key});
@@ -33,6 +45,7 @@ class MoneyApp extends StatelessWidget {
     return MaterialApp(
       title: 'Daily Expense Tracker',
       debugShowCheckedModeBanner: false,
+      navigatorKey: navKey,
       theme: buildTheme(),
       home: const Shell(),
     );

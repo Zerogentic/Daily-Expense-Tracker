@@ -4,6 +4,7 @@ import '../format.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import '../widgets/payment_request.dart';
 import '../widgets/split_widgets.dart';
 import '../widgets/txn_widgets.dart';
 
@@ -78,7 +79,7 @@ class PeopleScreen extends StatelessWidget {
                   ListTile(
                     leading: _Avatar(p.name),
                     title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    subtitle: _BalanceText(balance: state.balanceOf(p), name: p.name),
+                    subtitle: _BalanceText(balance: state.balanceOf(p), name: p.name, askedAt: p.requestedAt),
                     trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
                     onTap: () =>
                         Navigator.of(context).push(MaterialPageRoute(builder: (_) => PersonScreen(personId: p.id!))),
@@ -130,10 +131,11 @@ class _Avatar extends StatelessWidget {
 }
 
 class _BalanceText extends StatelessWidget {
-  const _BalanceText({required this.balance, required this.name});
+  const _BalanceText({required this.balance, required this.name, this.askedAt});
 
   final double balance;
   final String name;
+  final DateTime? askedAt;
 
   @override
   Widget build(BuildContext context) {
@@ -141,7 +143,9 @@ class _BalanceText extends StatelessWidget {
       return const Text('All settled', style: TextStyle(color: AppColors.muted));
     }
     return Text(
-      balance > 0 ? 'Owes you ${money(balance)}' : 'You owe ${money(-balance)}',
+      balance > 0
+          ? 'Owes you ${money(balance)}${askedAt == null ? '' : ' · asked ${daysAgo(askedAt!)}'}'
+          : 'You owe ${money(-balance)}',
       style: TextStyle(color: balance > 0 ? AppColors.receive : AppColors.spend, fontWeight: FontWeight.w600),
     );
   }
@@ -167,6 +171,11 @@ class PersonScreen extends StatelessWidget {
         surfaceTintColor: Colors.transparent,
         title: Text(person.name),
         actions: [
+          IconButton(
+            tooltip: 'Edit name and number',
+            icon: const Icon(Icons.edit_rounded),
+            onPressed: () => editPerson(context, person),
+          ),
           IconButton(
             tooltip: 'Delete',
             icon: const Icon(Icons.delete_outline_rounded),

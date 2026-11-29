@@ -192,8 +192,12 @@ class _SplitScreenState extends State<SplitScreen> {
       setState(() => _error = 'Friends\' shares add up to more than ${money(widget.txn.amount)}.');
       return;
     }
+    final isNew = !state.ledgerFor(widget.txn).any((e) => e.kind == LedgerKind.split);
+    final root = Navigator.of(context, rootNavigator: true).context;
     await state.splitExpense(widget.txn, shares);
     if (mounted) Navigator.pop(context);
+    // Like Splitwise: ask friends for their share straight away.
+    if (isNew && state.autoRequest && root.mounted) await sendSplitRequests(root, widget.txn);
   }
 
   @override
@@ -366,30 +370,51 @@ class _SplitScreenState extends State<SplitScreen> {
   }
 }
 
-/// Asks for a friend's name and adds them.
+/// Asks for a friend's name (and number, optional) and adds them.
 Future<Person?> askNewPerson(BuildContext context) async {
   final state = AppScope.read(context);
   final controller = TextEditingController();
-  final name = await showDialog<String>(
+  final phone = TextEditingController();
+  final ok = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       backgroundColor: AppColors.surface,
       title: const Text('Add a person'),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        textCapitalization: TextCapitalization.words,
-        decoration: fieldDecoration('Name', hint: 'e.g. Ravi'),
-        onSubmitted: (v) => Navigator.pop(ctx, v),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: controller,
+              autofocus: true,
+              textCapitalization: TextCapitalization.words,
+              decoration: fieldDecoration('Name', hint: 'e.g. Ravi'),
+            ),
+            const SizedBox(height: 12),
+            PhoneField(
+              controller: phone,
+              onPickedName: (n) {
+                if (controller.text.trim().isEmpty) controller.text = n;
+              },
+            ),
+            const SizedBox(height: 6),
+            const Text('Optional. Payment requests then open straight in their WhatsApp chat.',
+                style: TextStyle(color: AppColors.muted, fontSize: 12)),
+          ],
+        ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, controller.text), child: const Text('Add')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Add')),
       ],
     ),
   );
-  if (name == null || name.trim().isEmpty) return null;
-  return state.addPerson(name.trim());
+  final name = controller.text.trim();
+  if (ok != true || name.isEmpty) return null;
+  final p = await state.addPerson(name);
+  if (phone.text.trim().isNotEmpty) await state.updatePerson(p, phone: phone.text);
+  return state.personById(p.id!) ?? p;
 }
 
 /// Amount dialog with an upper limit.

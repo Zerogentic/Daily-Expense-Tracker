@@ -30,6 +30,20 @@ jobs:
       - name: Generate Android platform files
         run: flutter create --org com.zerogentic --project-name expensetracker --platforms android .
 
+      # Reminder notifications need newer Java APIs on older Android versions.
+      - name: Enable core library desugaring
+        run: |
+          f=android/app/build.gradle.kts
+          if [ -f "$f" ]; then
+            grep -q isCoreLibraryDesugaringEnabled "$f" || sed -i 's/compileOptions {/compileOptions {\n        isCoreLibraryDesugaringEnabled = true/' "$f"
+            grep -q desugar_jdk_libs "$f" || printf '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n' >> "$f"
+          else
+            f=android/app/build.gradle
+            grep -q coreLibraryDesugaringEnabled "$f" || sed -i 's/compileOptions {/compileOptions {\n        coreLibraryDesugaringEnabled true/' "$f"
+            grep -q desugar_jdk_libs "$f" || printf '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"\n}\n' >> "$f"
+          fi
+          grep -n -i desugar "$f"
+
       # A fixed test key, so each new build installs over the previous one.
       # Store releases will be signed with a private upload key instead.
       - name: Use the shared test signing key

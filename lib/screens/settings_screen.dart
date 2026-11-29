@@ -25,17 +25,29 @@ class SettingsScreen extends StatelessWidget {
           const SectionTitle('Payments'),
           Panel(
             padding: const EdgeInsets.symmetric(vertical: 6),
-            child: ListTile(
-              leading: const Icon(Icons.qr_code_2_rounded, color: AppColors.accent),
-              title: const Text('Your UPI ID'),
-              subtitle: Text(
-                state.myUpi.isEmpty
-                    ? 'Not set. Used when you ask friends to pay you back.'
-                    : '${state.myUpi}${state.myUpiName.isEmpty ? '' : ' · ${state.myUpiName}'}',
-                style: const TextStyle(color: AppColors.muted),
-              ),
-              trailing: const Icon(Icons.edit_rounded, color: AppColors.muted, size: 20),
-              onTap: () => editMyUpi(context),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.qr_code_2_rounded, color: AppColors.accent),
+                  title: const Text('Your UPI ID'),
+                  subtitle: Text(
+                    state.myUpi.isEmpty
+                        ? 'Not set. Used when you ask friends to pay you back.'
+                        : '${state.myUpi}${state.myUpiName.isEmpty ? '' : ' · ${state.myUpiName}'}',
+                    style: const TextStyle(color: AppColors.muted),
+                  ),
+                  trailing: const Icon(Icons.edit_rounded, color: AppColors.muted, size: 20),
+                  onTap: () => editMyUpi(context),
+                ),
+                SwitchListTile(
+                  value: state.autoRequest,
+                  activeThumbColor: AppColors.accent,
+                  title: const Text('Ask friends right after a split'),
+                  subtitle: const Text('Opens WhatsApp with a pay link for their share. You remind them if they don\'t pay in 3 days.',
+                      style: TextStyle(color: AppColors.muted)),
+                  onChanged: state.setAutoRequest,
+                ),
+              ],
             ),
           ),
           const SectionTitle('Categories'),

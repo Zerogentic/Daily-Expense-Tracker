@@ -205,4 +205,36 @@ void main() {
     expect(text, contains('rajesh@okhdfcbank'));
     await state.setMyUpi('', '');
   });
+
+  test('Requests carry a tappable pay link for the friend\'s WhatsApp', () async {
+    await state.setMyUpi('rajesh@okhdfcbank', 'Rajesh Kumar');
+    expect(state.payLink(450, 'Split: Dominos'),
+        'https://zerogentic.github.io/Daily-Expense-Tracker/pay/?pa=rajesh@okhdfcbank&pn=Rajesh%20Kumar&am=450.00&cu=INR&tn=Split%3A%20Dominos');
+    expect(AppState.waNumber('98765 43210'), '919876543210');
+    expect(AppState.waNumber('+91 98765-43210'), '919876543210');
+    expect(AppState.waNumber('09876543210'), '919876543210');
+    expect(AppState.waNumber('12345'), isNull);
+    expect(state.whatsAppLink('98765 43210', 'Hi'), 'https://wa.me/919876543210?text=Hi');
+    expect(state.whatsAppLink('', 'Hi'), 'https://wa.me/?text=Hi');
+    final ravi = await state.addPerson('Ravi');
+    await state.updatePerson(ravi, phone: '98765 43210');
+    expect(state.personById(ravi.id!)!.phone, '98765 43210');
+    final text = state.requestText(state.personById(ravi.id!)!, amount: 450, forWhat: 'Dominos');
+    expect(text, contains('https://zerogentic.github.io/Daily-Expense-Tracker/pay/?pa=rajesh@okhdfcbank'));
+    expect(text, contains('tn=Split%3A%20Dominos'));
+    await state.setMyUpi('', '');
+  });
+
+  test('Asking a friend is remembered until they pay', () async {
+    final bill = await add('Dominos', 900, TxnType.debit, 'food', day(2));
+    final ravi = await state.addPerson('Ravi');
+    await state.splitExpense(bill, {ravi.id!: 450});
+    await state.markRequested(ravi);
+    expect(state.personById(ravi.id!)!.requestedAt, isNotNull);
+    final again = AppState(await AppDb.open());
+    await again.load();
+    expect(again.personById(ravi.id!)!.requestedAt, isNotNull);
+    await state.settle(state.personById(ravi.id!)!, 450, theyPaid: true);
+    expect(state.personById(ravi.id!)!.requestedAt, isNull);
+  });
 }

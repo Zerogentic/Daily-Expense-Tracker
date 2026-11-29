@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 import 'package:flutter/widgets.dart';
 
@@ -5,6 +7,7 @@ import 'format.dart';
 import 'models.dart';
 import 'services/categorizer.dart';
 import 'services/db.dart';
+import 'services/reminders.dart';
 
 /// The three groups money is shown in on the dashboard.
 enum Segment { spent, invested, income }
@@ -29,6 +32,7 @@ class AppState extends ChangeNotifier {
     txns = await _db.allTxns();
     myUpi = await _db.getSetting('my_upi') ?? '';
     myUpiName = await _db.getSetting('my_upi_name') ?? '';
+    autoRequest = (await _db.getSetting('auto_request') ?? '1') == '1';
     await _loadRefunds();
     await _loadPeople();
     if (await _db.getSetting('returns_fix_v1') != '1') {
@@ -158,6 +162,14 @@ class AppState extends ChangeNotifier {
       final id = e.txnId;
       if (id == null || e.kind == LedgerKind.paidForMe) continue;
       _notMineOf[id] = (_notMineOf[id] ?? 0) + e.amount.abs();
+    }
+    // Paid up: forget the request and its reminder.
+    for (var i = 0; i < people.length; i++) {
+      final p = people[i];
+      if (p.requestedAt == null || balanceOf(p) > 0.005) continue;
+      people[i] = p.copyWith(clearRequested: true);
+      _db.updatePerson(people[i]);
+      Reminders.cancel(p.id!);
     }
   }
 
@@ -294,6 +306,68 @@ class AppState extends ChangeNotifier {
     return list;
   }
 
+  /// The web page friends open from a request. It turns the link into
+  /// "Pay ₹450" buttons for their UPI apps and stores nothing.
+  static const payPage = 'https://zerogentic.github.io/Daily-Expense-Tracker/pay/';
+
+  /// Open WhatsApp with a request as soon as a bill is split.
+  bool autoRequest = true;
+
+  Future<void> setAutoRequest(bool on) async {
+    autoRequest = on;
+    await _db.setSetting('auto_request', on ? '1' : '0');
+    notifyListeners();
+  }
+
+  String requestNote(String? forWhat) => forWhat == null ? 'Split settle-up' : 'Split: $forWhat';
+
+  /// A link friends can tap in WhatsApp (UPI links themselves aren't tappable there).
+  String payLink(double amount, String note) => '$payPage?${upiLink(amount, note).split('?').last}';
+
+  /// A phone number as WhatsApp wants it (91 and 10 digits), or null if it isn't one.
+  static String? waNumber(String phone) {
+    var d = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (d.length == 11 && d.startsWith('0')) d = d.substring(1);
+    if (d.length == 10) return '91$d';
+    if (d.length == 12 && d.startsWith('91')) return d;
+    if (d.length > 10 && d.length <= 15 && phone.trim().startsWith('+')) return d;
+    return null;
+  }
+
+  /// Opens their WhatsApp chat (or lets you pick one) with [text] typed in.
+  String whatsAppLink(String phone, String text) =>
+      'https://wa.me/${waNumber(phone) ?? ''}?text=${Uri.encodeComponent(text)}';
+
+  String smsLink(String phone, String text) {
+    final n = waNumber(phone);
+    return 'sms:${n == null ? '' : '+$n'}${Platform.isIOS ? '&' : '?'}body=${Uri.encodeComponent(text)}';
+  }
+
+  Future<void> updatePerson(Person p, {String? name, String? phone}) async {
+    final i = people.indexWhere((x) => x.id == p.id);
+    if (i < 0) return;
+    people[i] = people[i].copyWith(name: name, phone: phone?.trim());
+    await _db.updatePerson(people[i]);
+    people.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    notifyListeners();
+  }
+
+  /// Remembers that you asked [p] to pay, and reminds you in a few days if they haven't.
+  Future<void> markRequested(Person p) async {
+    final i = people.indexWhere((x) => x.id == p.id);
+    if (i < 0) return;
+    final now = DateTime.now();
+    people[i] = people[i].copyWith(requestedAt: now);
+    await _db.updatePerson(people[i]);
+    notifyListeners();
+    await Reminders.schedule(
+      personId: p.id!,
+      title: '${p.name} hasn\'t paid you back yet',
+      body: '${money(balanceOf(p))} is still due. Tap to send a reminder.',
+      at: DateTime(now.year, now.month, now.day + Reminders.afterDays, 10),
+    );
+  }
+
   /// Your UPI ID and the name shown with it, for payment requests.
   String myUpi = '';
   String myUpiName = '';
@@ -333,7 +407,8 @@ class AppState extends ChangeNotifier {
       if (items.isNotEmpty) '',
       ...items,
       '',
-      'Pay by UPI to $myUpi${myUpiName.isEmpty ? '' : ' ($myUpiName)'}, or scan the QR code with any UPI app.',
+      'Tap to pay by UPI: ${payLink(amount, requestNote(forWhat))}',
+      'UPI ID: $myUpi${myUpiName.isEmpty ? '' : ' ($myUpiName)'}',
       'Thanks!',
     ].join('\n');
   }
@@ -833,6 +908,7 @@ class AppState extends ChangeNotifier {
     // Your UPI ID describes you, not your data: keep it.
     await _db.setSetting('my_upi', myUpi);
     await _db.setSetting('my_upi_name', myUpiName);
+    await _db.setSetting('auto_request', autoRequest ? '1' : '0');
     txns = [];
     budgets = {};
     bills = [];

@@ -178,12 +178,31 @@ class RefundLink {
 
 /// Someone you split money with.
 class Person {
-  const Person({this.id, required this.name});
+  const Person({this.id, required this.name, this.phone = '', this.requestedAt});
 
   final int? id;
   final String name;
 
-  factory Person.fromMap(Map<String, Object?> m) => Person(id: m['id'] as int?, name: m['name'] as String);
+  /// Mobile number for WhatsApp and SMS requests ('' if not saved).
+  final String phone;
+
+  /// When you last asked them to pay. Cleared once they're settled.
+  final DateTime? requestedAt;
+
+  factory Person.fromMap(Map<String, Object?> m) => Person(
+        id: m['id'] as int?,
+        name: m['name'] as String,
+        phone: (m['phone'] as String?) ?? '',
+        requestedAt:
+            m['requested_at'] == null ? null : DateTime.fromMillisecondsSinceEpoch(m['requested_at'] as int),
+      );
+
+  Person copyWith({String? name, String? phone, DateTime? requestedAt, bool clearRequested = false}) => Person(
+        id: id,
+        name: name ?? this.name,
+        phone: phone ?? this.phone,
+        requestedAt: clearRequested ? null : (requestedAt ?? this.requestedAt),
+      );
 }
 
 enum LedgerKind {

@@ -13,7 +13,7 @@ class AppDb {
     final dir = await getDatabasesPath();
     final db = await openDatabase(
       p.join(dir, 'money.db'),
-      version: 7,
+      version: 8,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _upgradeToV2(db);
         if (oldVersion < 3) await _upgradeToV3(db);
@@ -21,6 +21,7 @@ class AppDb {
         if (oldVersion < 5) await _upgradeToV5(db);
         if (oldVersion < 6) await _upgradeToV6(db);
         if (oldVersion < 7) await _upgradeToV7(db);
+        if (oldVersion < 8) await _upgradeToV8(db);
       },
       onCreate: (db, version) async {
         await db.execute('''
@@ -57,6 +58,7 @@ class AppDb {
         await _upgradeToV5(db);
         await _upgradeToV6(db);
         await _upgradeToV7(db);
+        await _upgradeToV8(db);
       },
     );
     return AppDb._(db);
@@ -90,6 +92,19 @@ class AppDb {
         note TEXT NOT NULL DEFAULT ''
       )''');
   }
+
+  /// v8: friends' phone numbers and when you last asked them to pay.
+  static Future<void> _upgradeToV8(Database db) async {
+    await db.execute("ALTER TABLE people ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
+    await db.execute('ALTER TABLE people ADD COLUMN requested_at INTEGER');
+  }
+
+  Future<void> updatePerson(Person p) => _db.update(
+        'people',
+        {'name': p.name, 'phone': p.phone, 'requested_at': p.requestedAt?.millisecondsSinceEpoch},
+        where: 'id = ?',
+        whereArgs: [p.id],
+      );
 
   Future<List<Person>> people() async =>
       (await _db.query('people', orderBy: 'name COLLATE NOCASE')).map(Person.fromMap).toList();
