@@ -19,74 +19,138 @@ class PeopleScreen extends StatelessWidget {
     final youOwe = state.people.fold<double>(0, (s, p) => s + (state.balanceOf(p) < 0 ? -state.balanceOf(p) : 0));
     final people = state.people.toList()
       ..sort((a, b) => state.balanceOf(b).abs().compareTo(state.balanceOf(a).abs()));
+    final recent = state.ledger.toList()..sort((a, b) => b.date.compareTo(a.date));
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
       children: [
-        Panel(
-          padding: const EdgeInsets.all(18),
+        Container(
+          decoration: heroDecoration,
+          padding: const EdgeInsets.all(20),
           child: Row(
             children: [
               Expanded(child: _Total(label: 'Friends owe you', value: owedToYou, color: AppColors.receive)),
-              Container(width: 1, height: 40, color: AppColors.border),
-              Expanded(child: _Total(label: 'You owe', value: youOwe, color: AppColors.spend)),
+              Container(width: 1, height: 44, color: Colors.white.withValues(alpha: 0.12)),
+              Expanded(
+                  child: _Total(label: 'You owe', value: youOwe, color: youOwe > 0 ? AppColors.spend : Colors.white)),
             ],
           ),
         ),
         const SizedBox(height: 12),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 15)),
+          onPressed: () => splitABill(context),
+          icon: const Icon(Icons.call_split_rounded),
+          label: const Text('Split a bill', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+        ),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
               child: OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
                   side: const BorderSide(color: AppColors.border),
                 ),
                 onPressed: () => askNewPerson(context),
-                icon: const Icon(Icons.person_add_alt_1_rounded),
+                icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
                 label: const Text('Add person'),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             Expanded(
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  side: const BorderSide(color: AppColors.border),
+                ),
                 onPressed: () =>
                     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FriendPaidScreen())),
-                icon: const Icon(Icons.receipt_long_rounded),
-                label: const Text('Friend paid'),
+                icon: const Icon(Icons.receipt_long_rounded, size: 18),
+                label: const Text('A friend paid'),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 16),
         if (people.isEmpty)
           const Padding(
-            padding: EdgeInsets.only(top: 40),
-            child: Text(
-              'To split a bill, open the expense and tap "Split this expense". '
-              'If a friend paid for you, tap "Friend paid".',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.muted, height: 1.5),
+            padding: EdgeInsets.fromLTRB(12, 40, 12, 0),
+            child: Column(
+              children: [
+                Icon(Icons.groups_rounded, size: 44, color: AppColors.border),
+                SizedBox(height: 12),
+                Text(
+                  'Split a bill with friends and see who owes whom. '
+                  'Requests go to their WhatsApp with a pay link.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.muted, height: 1.5),
+                ),
+              ],
             ),
           )
-        else
+        else ...[
+          const SectionTitle('Friends'),
           Panel(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Column(
               children: [
                 for (final p in people)
                   ListTile(
-                    leading: _Avatar(p.name),
+                    leading: Avatar(p.name),
                     title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
                     subtitle: _BalanceText(balance: state.balanceOf(p), name: p.name, askedAt: p.requestedAt),
-                    trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
+                    trailing: state.balanceOf(p) > 0.005
+                        ? FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF25D366),
+                              foregroundColor: Colors.black,
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                            ),
+                            onPressed: () => sendOnWhatsApp(context, p, state.balanceOf(p)),
+                            icon: const Icon(Icons.send_rounded, size: 16),
+                            label: const Text('Request', style: TextStyle(fontWeight: FontWeight.w700)),
+                          )
+                        : const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
                     onTap: () =>
                         Navigator.of(context).push(MaterialPageRoute(builder: (_) => PersonScreen(personId: p.id!))),
                   ),
               ],
             ),
           ),
+          if (recent.isNotEmpty) ...[
+            const SectionTitle('Recent'),
+            Panel(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                children: [
+                  for (final e in recent.take(6))
+                    Builder(builder: (context) {
+                      final who = state.personById(e.personId)?.name ?? '';
+                      return ListTile(
+                        leading: Avatar(who, radius: 16),
+                        title: Text(e.note.isEmpty ? 'Shared expense' : e.note,
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text('$who · ${_kindLabel(e.kind, who)} · ${dayMonth(e.date)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                        trailing: Text(
+                          '${e.amount > 0 ? '+' : '−'}${money(e.amount.abs())}',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w700, color: e.amount > 0 ? AppColors.receive : AppColors.text),
+                        ),
+                        onTap: () {
+                          final t = e.txnId == null ? null : state.txnById(e.txnId!);
+                          if (t != null) showTxnDetails(context, t);
+                        },
+                      );
+                    }),
+                ],
+              ),
+            ),
+          ],
+        ],
       ],
     );
   }
@@ -103,29 +167,13 @@ class _Total extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Text(label, style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+        Text(label, style: const TextStyle(color: heroSoft, fontSize: 12.5)),
         const SizedBox(height: 4),
         FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(money(value), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color)),
+          child: Text(money(value), style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: color)),
         ),
       ],
-    );
-  }
-}
-
-class _Avatar extends StatelessWidget {
-  const _Avatar(this.name);
-
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
-    return CircleAvatar(
-      radius: 20,
-      backgroundColor: AppColors.accent.withValues(alpha: 0.18),
-      child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(),
-          style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.accent)),
     );
   }
 }
@@ -146,7 +194,7 @@ class _BalanceText extends StatelessWidget {
       balance > 0
           ? 'Owes you ${money(balance)}${askedAt == null ? '' : ' · asked ${daysAgo(askedAt!)}'}'
           : 'You owe ${money(-balance)}',
-      style: TextStyle(color: balance > 0 ? AppColors.receive : AppColors.spend, fontWeight: FontWeight.w600),
+      style: TextStyle(color: balance > 0 ? AppColors.receive : AppColors.spend, fontWeight: FontWeight.w600, fontSize: 13),
     );
   }
 }
@@ -219,21 +267,29 @@ class PersonScreen extends StatelessWidget {
                     children: [
                       if (balance > 0) ...[
                         Expanded(
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(side: const BorderSide(color: AppColors.border)),
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFF25D366), foregroundColor: Colors.black),
                             onPressed: () => remind(context, person),
-                            icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-                            label: const Text('Request'),
+                            icon: const Icon(Icons.send_rounded, size: 18),
+                            label: const Text('Request', style: TextStyle(fontWeight: FontWeight.w700)),
                           ),
                         ),
                         const SizedBox(width: 10),
                       ],
                       Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () => settleUpFlow(context, person),
-                          icon: const Icon(Icons.handshake_rounded, size: 18),
-                          label: const Text('Settle up'),
-                        ),
+                        child: balance > 0
+                            ? OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(side: const BorderSide(color: AppColors.border)),
+                                onPressed: () => settleUpFlow(context, person),
+                                icon: const Icon(Icons.handshake_rounded, size: 18),
+                                label: const Text('Settle up'),
+                              )
+                            : FilledButton.icon(
+                                onPressed: () => settleUpFlow(context, person),
+                                icon: const Icon(Icons.handshake_rounded, size: 18),
+                                label: const Text('Settle up'),
+                              ),
                       ),
                     ],
                   ),
@@ -271,7 +327,7 @@ class PersonScreen extends StatelessWidget {
                       trailing: Text(
                         '${e.amount > 0 ? '+' : '−'}${money(e.amount.abs())}',
                         style: TextStyle(
-                            fontWeight: FontWeight.w700, color: e.amount > 0 ? AppColors.receive : AppColors.spend),
+                            fontWeight: FontWeight.w700, color: e.amount > 0 ? AppColors.receive : AppColors.text),
                       ),
                       onTap: () {
                         final t = e.txnId == null ? null : state.txnById(e.txnId!);

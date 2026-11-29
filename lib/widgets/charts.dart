@@ -219,15 +219,15 @@ class _DonutPainter extends CustomPainter {
   bool shouldRepaint(_DonutPainter old) => old.values != values || old.colors != colors;
 }
 
-/// Money out vs money in per month, as paired bars.
-class FlowBars extends StatelessWidget {
+/// Money out vs money in per month, as paired bars. Tap a month to see its amounts.
+class FlowBars extends StatefulWidget {
   const FlowBars({
     super.key,
     required this.spent,
     required this.received,
     this.saved,
     required this.labels,
-    this.height = 150,
+    this.height = 170,
   });
 
   final List<double> spent;
@@ -239,59 +239,129 @@ class FlowBars extends StatelessWidget {
   final double height;
 
   @override
-  Widget build(BuildContext context) {
-    final maxV = [...spent, ...received, ...?saved].fold<double>(0, math.max);
-    final barArea = height - 28;
-    double h(double v) => maxV <= 0 ? 3 : math.max(3, barArea * v / maxV);
+  State<FlowBars> createState() => _FlowBarsState();
+}
 
-    return SizedBox(
-      height: height,
-      child: Row(
+class _FlowBarsState extends State<FlowBars> {
+  int? _picked;
+
+  @override
+  Widget build(BuildContext context) {
+    final spent = widget.spent, received = widget.received, saved = widget.saved;
+    final n = spent.length;
+    final picked = (_picked ?? n - 1).clamp(0, n - 1).toInt();
+    final maxV = [...spent, ...received, ...?saved].fold<double>(0, math.max);
+    const labelSpace = 40.0;
+    final barArea = widget.height - labelSpace;
+    double h(double v) => maxV <= 0 || v <= 0 ? 0 : math.max(4, barArea * v / maxV);
+    final barWidth = n <= 2 ? 22.0 : (n <= 4 ? 16.0 : 12.0);
+
+    Widget series(int i) {
+      final on = i == picked;
+      Widget bar(double v, Color c) => Container(
+            width: barWidth,
+            height: h(v),
+            decoration: BoxDecoration(
+              color: on ? c : c.withValues(alpha: 0.35),
+              borderRadius: BorderRadius.circular(barWidth / 2.2),
+            ),
+          );
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          for (var i = 0; i < spent.length; i++)
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      _bar(h(spent[i]), AppColors.spend, i == spent.length - 1),
-                      const SizedBox(width: 4),
-                      _bar(h(received[i]), AppColors.receive, i == spent.length - 1),
-                      if (saved != null) ...[
-                        const SizedBox(width: 4),
-                        _bar(h(saved![i]), AppColors.accent, i == spent.length - 1),
+          bar(spent[i], AppColors.spent),
+          const SizedBox(width: 4),
+          bar(received[i], AppColors.receive),
+          if (saved != null) ...[
+            const SizedBox(width: 4),
+            bar(saved[i], AppColors.accent2),
+          ],
+        ],
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // The picked month's numbers, so the bars don't need an axis.
+        Wrap(
+          spacing: 16,
+          runSpacing: 6,
+          children: [
+            _Figure(label: 'Spent', value: spent[picked], color: AppColors.spent),
+            _Figure(label: 'Received', value: received[picked], color: AppColors.receive),
+            if (saved != null) _Figure(label: 'Invested', value: saved[picked], color: AppColors.accent2),
+          ],
+        ),
+        const SizedBox(height: 14),
+        SizedBox(
+          height: widget.height,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (var i = 0; i < n; i++)
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _picked = i),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        series(i),
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: i == picked ? AppColors.surface2 : Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            widget.labels[i],
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: i == picked ? AppColors.text : AppColors.muted,
+                              fontWeight: i == picked ? FontWeight.w700 : FontWeight.w500,
+                            ),
+                          ),
+                        ),
                       ],
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    labels[i],
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: i == spent.length - 1 ? AppColors.text : AppColors.muted,
-                      fontWeight: i == spent.length - 1 ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
-                ],
-              ),
-            ),
-        ],
-      ),
+                ),
+            ],
+          ),
+        ),
+      ],
     );
   }
+}
 
-  Widget _bar(double height, Color color, bool current) {
-    return Container(
-      width: 11,
-      height: height,
-      decoration: BoxDecoration(
-        color: current ? color : color.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(6),
-      ),
+class _Figure extends StatelessWidget {
+  const _Figure({required this.label, required this.value, required this.color});
+
+  final String label;
+  final double value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+            const SizedBox(width: 6),
+            Text(label, style: const TextStyle(fontSize: 12, color: AppColors.muted)),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(moneyShort(value),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.text)),
+      ],
     );
   }
 }

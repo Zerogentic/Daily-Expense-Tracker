@@ -147,7 +147,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
   }
 }
 
-/// "−₹1,200  +₹500" for a day: spent in rose, received in green.
+/// "−₹1,200  +₹500" for a day: spent in grey, received in green.
 class _DayTotal extends StatelessWidget {
   const _DayTotal(this.txns);
 
@@ -164,7 +164,7 @@ class _DayTotal extends StatelessWidget {
       children: [
         if (out > 0)
           Text('−${money(out)}',
-              style: const TextStyle(fontSize: 12.5, color: AppColors.spend, fontWeight: FontWeight.w600)),
+              style: const TextStyle(fontSize: 12.5, color: AppColors.muted, fontWeight: FontWeight.w600)),
         if (out > 0 && inn > 0) const SizedBox(width: 10),
         if (inn > 0)
           Text('+${money(inn)}',
@@ -172,7 +172,7 @@ class _DayTotal extends StatelessWidget {
         if (saved > 0 && (out > 0 || inn > 0)) const SizedBox(width: 10),
         if (saved > 0)
           Text('${money(saved)} saved',
-              style: const TextStyle(fontSize: 12.5, color: AppColors.accent, fontWeight: FontWeight.w600)),
+              style: const TextStyle(fontSize: 12.5, color: AppColors.accent2, fontWeight: FontWeight.w600)),
       ],
     );
   }

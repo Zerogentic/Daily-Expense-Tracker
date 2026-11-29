@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../format.dart';
 import '../models.dart';
+import '../screens/add_txn_screen.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'payment_request.dart';
@@ -752,3 +753,71 @@ class _FriendPaidScreenState extends State<FriendPaidScreen> {
 
 /// Asks [person] to pay back everything they owe, with a UPI QR code.
 Future<void> remind(BuildContext context, Person person) => requestPayment(context, person);
+
+/// "Split a bill" from the People tab: pick a recent expense (or add one), then split it.
+Future<void> splitABill(BuildContext context) async {
+  final state = AppScope.read(context);
+  final recent = state.txns
+      .where((t) => t.countsAsSpend && !state.ledgerFor(t).any((e) => e.kind == LedgerKind.split))
+      .take(30)
+      .toList();
+  const addNew = -1;
+  final picked = await showModalBottomSheet<int>(
+    context: context,
+    backgroundColor: AppColors.surface,
+    showDragHandle: true,
+    isScrollControlled: true,
+    constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.8),
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
+            child: Text('Which bill?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.text)),
+          ),
+          ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: Color(0x292F7BFF),
+              child: Icon(Icons.add_rounded, color: AppColors.accent),
+            ),
+            title: const Text('Add a new expense', style: TextStyle(fontWeight: FontWeight.w600)),
+            subtitle: const Text('Then split it', style: TextStyle(color: AppColors.muted)),
+            onTap: () => Navigator.pop(ctx, addNew),
+          ),
+          const Divider(height: 1, color: AppColors.border),
+          Flexible(
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
+              children: [
+                for (final t in recent)
+                  ListTile(
+                    leading: CategoryIcon(categoryFor(t.category), size: 38),
+                    title: Text(displayTitle(t), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(dayHeader(t.date), style: const TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                    trailing: Text(money(t.amount), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    onTap: () => Navigator.pop(ctx, t.id),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+  if (picked == null || !context.mounted) return;
+  Txn? txn;
+  if (picked == addNew) {
+    final before = state.txns.fold<int>(0, (m, t) => (t.id ?? 0) > m ? t.id! : m);
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AddTxnScreen()));
+    final added = state.txns.where((t) => (t.id ?? 0) > before && t.isExpense).toList();
+    if (added.isEmpty) return;
+    txn = added.first;
+  } else {
+    txn = state.txnById(picked);
+  }
+  if (txn == null || !context.mounted) return;
+  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => SplitScreen(txn: txn!)));
+}

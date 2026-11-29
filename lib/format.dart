@@ -11,6 +11,7 @@ String money(double v) {
 
 /// Short form for charts: ₹950, ₹12.5k, ₹1.2L.
 String moneyShort(double v) {
+  if (v >= 10000000) return '₹${_trim(v / 10000000)}Cr';
   if (v >= 100000) return '₹${_trim(v / 100000)}L';
   if (v >= 1000) return '₹${_trim(v / 1000)}k';
   return '₹${v.round()}';

@@ -1,3 +1,5 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:flutter/material.dart';
 
 /// Black and electric-blue palette shared across the app.
@@ -14,8 +16,12 @@ class AppColors {
   static const warn = Color(0xFFFBBF24);
   static const bad = Color(0xFFF87171);
 
-  /// Money going out.
+  /// Warnings about money: over budget, you owe. Not for ordinary spending.
   static const spend = Color(0xFFFF6B81);
+
+  /// Ordinary spending in charts and bars: the brand blue, a touch lighter
+  /// so it shows on dark blue cards.
+  static const spent = Color(0xFF5B9BFF);
 
   /// Money coming in.
   static const receive = Color(0xFF34D399);
@@ -39,13 +45,101 @@ ThemeData buildTheme() {
     outlineVariant: AppColors.border,
     error: AppColors.bad,
   );
+  // Equal-width digits so ₹ amounts line up in lists.
+  const t = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
+  const text = TextTheme(
+    displayLarge: t,
+    displayMedium: t,
+    displaySmall: t,
+    headlineLarge: t,
+    headlineMedium: t,
+    headlineSmall: t,
+    titleLarge: t,
+    titleMedium: t,
+    titleSmall: t,
+    bodyLarge: t,
+    bodyMedium: t,
+    bodySmall: t,
+    labelLarge: t,
+    labelMedium: t,
+    labelSmall: t,
+  );
   return ThemeData(
     useMaterial3: true,
     brightness: Brightness.dark,
     colorScheme: scheme,
+    textTheme: text,
     scaffoldBackgroundColor: AppColors.bg,
     dividerColor: AppColors.border,
   );
+}
+
+/// The Zero gentic blue gradient used on each page's headline card.
+const heroDecoration = BoxDecoration(
+  borderRadius: BorderRadius.all(Radius.circular(28)),
+  border: Border.fromBorderSide(BorderSide(color: Color(0xFF233765))),
+  gradient: LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF1A3A8F), Color(0xFF0F1C40), Color(0xFF0B1226)],
+    stops: [0, 0.55, 1],
+  ),
+);
+
+/// Soft text on [heroDecoration].
+const heroSoft = Color(0xFFB7C4E6);
+
+/// A friend's avatar colour, the same every time for the same name.
+Color personColor(String name) {
+  const palette = [
+    Color(0xFF5B9BFF),
+    Color(0xFF22D3EE),
+    Color(0xFF34D399),
+    Color(0xFFA78BFA),
+    Color(0xFFFBBF24),
+    Color(0xFFF472B6),
+    Color(0xFFFB923C),
+  ];
+  final code = name.toLowerCase().codeUnits.fold<int>(0, (h, c) => (h * 31 + c) & 0x7fffffff);
+  return palette[code % palette.length];
+}
+
+class Avatar extends StatelessWidget {
+  const Avatar(this.name, {super.key, this.radius = 20});
+
+  final String name;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = personColor(name);
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: color.withValues(alpha: 0.18),
+      child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+          style: TextStyle(fontWeight: FontWeight.w800, color: color, fontSize: radius * 0.8)),
+    );
+  }
+}
+
+/// Small rounded label, e.g. "Refunded" next to an amount.
+class Tag extends StatelessWidget {
+  const Tag(this.text, {super.key, this.color = AppColors.muted});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(text, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: color)),
+    );
+  }
 }
 
 /// Rounded card used for every section of the app.

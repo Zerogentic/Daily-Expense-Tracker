@@ -48,6 +48,15 @@ void main() {
         return state.txns.firstWhere((x) => x.merchant == p && x.amount == a && x.date == d);
       }
 
+      // Last two months, so the cash-flow chart and budget suggestions have history.
+      for (final back in [1, 2]) {
+        DateTime prev(int d) => DateTime(now.year, now.month - back, d, 10);
+        await add('Acme Technologies', 85000, TxnType.credit, 'salary', prev(1));
+        await add('Landlord', 18000, TxnType.debit, 'rent', prev(1));
+        await add('Myntra', 2600 + back * 300, TxnType.debit, 'shopping', prev(4));
+        await add('Zomato', 1800 + back * 150, TxnType.debit, 'food', prev(9));
+        await add('Uber', 900, TxnType.debit, 'transport', prev(12));
+      }
       await add('Acme Technologies', 85000, TxnType.credit, 'salary', day(1));
       await add('Landlord', 18000, TxnType.debit, 'rent', day(1));
       await add('Swiggy', 486, TxnType.debit, 'food', day(2));
@@ -94,7 +103,25 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Amazon').first);
     await shot(tester, '6_refunded_expense');
-    await tester.tap(find.text('Change').first);
+    await tester.tap(find.text('Category').first);
     await shot(tester, '7_category_picker');
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bills'));
+    await shot(tester, '8_bills');
+    await tester.tap(find.text('People'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ravi').first);
+    await shot(tester, '9_person');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Overview'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.settings_rounded));
+    await shot(tester, '10_settings');
   });
 }

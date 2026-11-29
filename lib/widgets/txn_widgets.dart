@@ -58,42 +58,13 @@ class TxnTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
         child: Row(
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                CategoryIcon(cat),
-                Positioned(
-                  right: -4,
-                  bottom: -4,
-                  child: Container(
-                    width: 18,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      color: AppColors.bg,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.bg, width: 1.5),
-                    ),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: (txn.isExpense ? AppColors.spend : AppColors.receive).withValues(alpha: 0.22),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        txn.isExpense ? Icons.north_east_rounded : Icons.south_west_rounded,
-                        size: 11,
-                        color: txn.isExpense ? AppColors.spend : AppColors.receive,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            CategoryIcon(cat),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(txn.title,
+                  Text(displayTitle(txn),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.text)),
@@ -120,18 +91,13 @@ class TxnTile extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: gone
-                          ? AppColors.muted
-                          : (txn.isSaving ? AppColors.accent : (txn.isExpense ? AppColors.spend : AppColors.receive)),
-                      decoration: gone ? TextDecoration.lineThrough : null,
+                      color: gone ? AppColors.muted : amountColor(txn),
                     ),
                   ),
-                  if (reduced && !gone)
-                    Text(
-                      money(txn.amount),
-                      style: const TextStyle(
-                          fontSize: 11.5, color: AppColors.muted, decoration: TextDecoration.lineThrough),
-                    ),
+                  if (gone)
+                    Padding(padding: const EdgeInsets.only(top: 3), child: _statusTag(state, txn))
+                  else if (reduced)
+                    Text('of ${money(txn.amount)}', style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
                 ],
               );
             }),
@@ -140,6 +106,29 @@ class TxnTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Spending in plain text colour, money in green, investments in blue.
+/// Red is kept for warnings.
+Color amountColor(Txn t) => t.isSaving ? AppColors.accent2 : (t.isExpense ? AppColors.text : AppColors.receive);
+
+/// Why an amount isn't counted, as a small tag (instead of striking it out).
+Widget _statusTag(AppState state, Txn t) {
+  if (!t.excluded && t.isExpense) return const Tag('Refunded', color: AppColors.receive);
+  if (!t.excluded) return const Tag('Refund', color: AppColors.receive);
+  return const Tag('Not counted');
+}
+
+final _phoneTitle = RegExp(r'^\+?[\d\s-]{10,16}$');
+
+/// The transaction's name, with bare phone numbers shown as "UPI to 98765 43210".
+String displayTitle(Txn t) {
+  final title = t.title.trim();
+  if (!_phoneTitle.hasMatch(title)) return title;
+  final digits = title.replaceAll(RegExp(r'[^0-9]'), '');
+  final last = digits.length > 10 ? digits.substring(digits.length - 10) : digits;
+  final pretty = last.length == 10 ? '${last.substring(0, 5)} ${last.substring(5)}' : last;
+  return t.isExpense ? 'UPI to $pretty' : 'UPI from $pretty';
 }
 
 /// Grid of categories in a bottom sheet; returns the chosen key.
@@ -168,16 +157,6 @@ Future<String?> pickCategory(BuildContext context, {required bool income, String
                   const Expanded(
                     child: Text('Choose a category',
                         style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.text)),
-                  ),
-                  FilledButton.tonalIcon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.accent.withValues(alpha: 0.16),
-                      foregroundColor: AppColors.accent,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                    ),
-                    onPressed: addNew,
-                    icon: const Icon(Icons.add_rounded, size: 20),
-                    label: const Text('New category', style: TextStyle(fontWeight: FontWeight.w700)),
                   ),
                   IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close_rounded, color: AppColors.muted)),
                 ],
@@ -250,74 +229,84 @@ class CategoryGrid extends StatelessWidget {
   final ValueChanged<String> onSelected;
   final String? selected;
 
-  /// Shows a "New" tile that creates a category.
+  /// Shows a "New category" tile that creates a category.
   final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 10,
-      runSpacing: 14,
-      children: [
-        for (final c in categories)
-          SizedBox(
-            width: 76,
-            child: GestureDetector(
-              onTap: () => onSelected(c.key),
-              child: Column(
-                children: [
-                  Container(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: selected == c.key ? c.color : Colors.transparent,
-                        width: 2,
+    // Two columns of icon + name rows, so long names fit on one or two lines.
+    return LayoutBuilder(builder: (context, box) {
+      final w = (box.maxWidth - 10) / 2;
+      Widget tile({required Widget icon, required String label, required bool on, required Color color, required VoidCallback onTap}) {
+        return SizedBox(
+          width: w,
+          child: Material(
+            color: on ? color.withValues(alpha: 0.14) : AppColors.surface2,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: BorderSide(color: on ? color : Colors.transparent, width: 1.5),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 10, 8),
+                child: Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.2,
+                          color: on ? AppColors.text : const Color(0xFFD5DCEB),
+                          fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                        ),
                       ),
                     ),
-                    padding: const EdgeInsets.all(2),
-                    child: CategoryIcon(c, size: 48),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    c.label,
-                    textAlign: TextAlign.center,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: selected == c.key ? AppColors.text : AppColors.muted,
-                      fontWeight: selected == c.key ? FontWeight.w700 : FontWeight.w500,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-        if (onAdd != null)
-          SizedBox(
-            width: 76,
-            child: GestureDetector(
-              onTap: onAdd,
-              child: Column(
-                children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.border, width: 1.5),
-                    ),
-                    child: const Icon(Icons.add_rounded, color: AppColors.accent),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text('New',
-                      style: TextStyle(fontSize: 11.5, color: AppColors.accent, fontWeight: FontWeight.w600)),
-                ],
-              ),
+        );
+      }
+
+      return Wrap(
+        spacing: 10,
+        runSpacing: 10,
+        children: [
+          for (final c in categories)
+            tile(
+              icon: CategoryIcon(c, size: 36),
+              label: c.label,
+              on: selected == c.key,
+              color: c.color,
+              onTap: () => onSelected(c.key),
             ),
-          ),
-      ],
-    );
+          if (onAdd != null)
+            tile(
+              icon: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.accent.withValues(alpha: 0.6), width: 1.5),
+                ),
+                child: const Icon(Icons.add_rounded, color: AppColors.accent, size: 20),
+              ),
+              label: 'New category',
+              on: false,
+              color: AppColors.accent,
+              onTap: onAdd!,
+            ),
+        ],
+      );
+    });
   }
 }
 
@@ -526,7 +515,7 @@ class _TxnDetails extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(txn.title,
+                      Text(displayTitle(txn),
                           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.text)),
                       const SizedBox(height: 2),
                       Text('${dayHeader(txn.date)}, ${timeOfDay(txn.date)}',
@@ -540,17 +529,22 @@ class _TxnDetails extends StatelessWidget {
             Builder(builder: (context) {
               final net = state.netAmount(txn);
               final gone = net <= 0;
-              return Text(
-                '${txn.isExpense ? '−' : '+'}${money(gone ? txn.amount : net)}',
-                style: TextStyle(
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.5,
-                  color: gone
-                      ? AppColors.muted
-                      : (txn.isSaving ? AppColors.accent : (txn.isExpense ? AppColors.spend : AppColors.receive)),
-                  decoration: gone ? TextDecoration.lineThrough : null,
-                ),
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                      '${txn.isExpense ? '−' : '+'}${money(gone ? txn.amount : net)}',
+                      style: TextStyle(
+                        fontSize: 34,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.5,
+                        color: gone ? AppColors.muted : amountColor(txn),
+                      ),
+                    ),
+                  ),
+                  if (gone) ...[const SizedBox(width: 10), _statusTag(state, txn)],
+                ],
               );
             }),
             if (state.netAmount(txn) < txn.amount - 0.005)
@@ -564,9 +558,10 @@ class _TxnDetails extends StatelessWidget {
                 ),
               ),
             const SizedBox(height: 16),
-            _row(txn.isExpense ? 'Paid to' : 'From', txn.merchant.isEmpty ? 'Not added' : txn.merchant,
-                action: txn.merchant.isEmpty ? 'Add name' : 'Rename',
-                onAction: () => renamePayee(context, txn)),
+            _row(txn.isExpense ? 'Paid to' : 'From', txn.merchant.isEmpty ? 'Add a name' : txn.merchant,
+                onTap: () => renamePayee(context, txn)),
+            _row('Amount', '${money(txn.amount)} · ${dayMonth(txn.date)}, ${timeOfDay(txn.date)}',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AddTxnScreen(existing: txn)))),
             if (!txn.isExpense && txn.category == 'salary') ...[
               Material(
                 color: AppColors.surface2,
@@ -592,7 +587,7 @@ class _TxnDetails extends StatelessWidget {
               ),
               const SizedBox(height: 8),
             ],
-            _row('Category', cat.label, action: 'Change', onAction: () async {
+            _row('Category', cat.label, onTap: () async {
               final key = await pickCategory(context, income: !txn.isExpense, selected: txn.category);
               if (key != null && key != txn.category && context.mounted) {
                 await changeCategory(context, txn, key);
@@ -622,43 +617,25 @@ class _TxnDetails extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            if (txn.note.isNotEmpty) _row('Note', txn.note),
+            _row('Note', txn.note.isEmpty ? 'Add a note' : txn.note,
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AddTxnScreen(existing: txn)))),
             PeopleSection(txn: txn),
             if (txn.isExpense) _RefundsSection(txn: txn),
             if (!txn.isExpense && state.refundedExpensesOf(txn).isNotEmpty) _RefundOfSection(txn: txn),
             const SizedBox(height: 24),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.bad,
-                      side: const BorderSide(color: AppColors.border),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    onPressed: () async {
-                      final ok = await confirm(context, 'Delete this transaction?', 'This cannot be undone.');
-                      if (ok) {
-                        await state.deleteTxn(txn);
-                        if (context.mounted) Navigator.pop(context);
-                      }
-                    },
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    label: const Text('Delete'),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
-                    onPressed: () {
-                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => AddTxnScreen(existing: txn)));
-                    },
-                    icon: const Icon(Icons.edit_rounded),
-                    label: const Text('Edit'),
-                  ),
-                ),
-              ],
+            Center(
+              child: TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: AppColors.bad),
+                onPressed: () async {
+                  final ok = await confirm(context, 'Delete this transaction?', 'This cannot be undone.');
+                  if (ok) {
+                    await state.deleteTxn(txn);
+                    if (context.mounted) Navigator.pop(context);
+                  }
+                },
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: const Text('Delete transaction'),
+              ),
             ),
           ],
         ),
@@ -666,16 +643,26 @@ class _TxnDetails extends StatelessWidget {
     );
   }
 
-  Widget _row(String label, String value, {String? action, VoidCallback? onAction}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
-        children: [
-          SizedBox(width: 90, child: Text(label, style: const TextStyle(color: AppColors.muted))),
-          Expanded(child: Text(value, style: const TextStyle(color: AppColors.text, fontWeight: FontWeight.w600))),
-          if (action != null)
-            TextButton(onPressed: onAction, child: Text(action)),
-        ],
+  /// A label and value; tappable rows (with a chevron) edit that value.
+  Widget _row(String label, String value, {VoidCallback? onTap}) {
+    final empty = value.startsWith('Add ');
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 2),
+        child: Row(
+          children: [
+            SizedBox(width: 90, child: Text(label, style: const TextStyle(color: AppColors.muted))),
+            Expanded(
+              child: Text(value,
+                  style: TextStyle(
+                      color: empty ? AppColors.accent : AppColors.text,
+                      fontWeight: empty ? FontWeight.w500 : FontWeight.w600)),
+            ),
+            if (onTap != null) const Icon(Icons.chevron_right_rounded, color: AppColors.muted, size: 20),
+          ],
+        ),
       ),
     );
   }
@@ -752,7 +739,7 @@ Future<void> changeCategory(BuildContext context, Txn txn, String category) asyn
                       style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: t.isExpense ? AppColors.spend : AppColors.receive)),
+                          color: amountColor(t))),
                 ],
               ),
             ),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 
 import 'screens/activity_screen.dart';
@@ -62,6 +63,9 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   int _tab = 0;
 
+  /// The Add button shrinks to a round + while you scroll down, so it doesn't cover rows.
+  bool _fabWide = true;
+
   static const _titles = ['Overview', 'Activity', 'Budgets', 'Bills', 'People'];
 
   @override
@@ -87,12 +91,26 @@ class _ShellState extends State<Shell> {
               title: Text(_titles[_tab],
                   style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.text)),
             ),
-      body: SafeArea(bottom: false, child: IndexedStack(index: _tab, children: pages)),
+      body: SafeArea(
+        bottom: false,
+        child: NotificationListener<UserScrollNotification>(
+          onNotification: (n) {
+            final wide = n.direction == ScrollDirection.forward ||
+                (n.direction == ScrollDirection.idle && n.metrics.pixels <= 0);
+            if (n.direction != ScrollDirection.idle || n.metrics.pixels <= 0) {
+              if (wide != _fabWide) setState(() => _fabWide = wide);
+            }
+            return false;
+          },
+          child: IndexedStack(index: _tab, children: pages),
+        ),
+      ),
       floatingActionButton: _tab <= 1
           ? FloatingActionButton.extended(
               backgroundColor: AppColors.accent,
               foregroundColor: Colors.white,
               elevation: 6,
+              isExtended: _fabWide,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
               onPressed: () =>
                   Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AddTxnScreen())),

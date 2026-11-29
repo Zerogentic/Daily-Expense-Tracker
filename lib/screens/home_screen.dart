@@ -43,30 +43,26 @@ class HomeScreen extends StatelessWidget {
           ],
           const SectionTitle('By category'),
           _Breakdown(state: state),
-          const SectionTitle('Cash flow · last 6 months'),
-          Panel(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    LegendDot(color: AppColors.spend, label: 'Spent'),
-                    SizedBox(width: 16),
-                    LegendDot(color: AppColors.receive, label: 'Received'),
-                    SizedBox(width: 16),
-                    LegendDot(color: AppColors.accent, label: 'Invested'),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                FlowBars(
-                  spent: trend.map((e) => e.value).toList(),
-                  received: inTrend,
-                  saved: state.savedTrend(6),
-                  labels: trend.map((e) => monthShort(e.key)).toList(),
-                ),
-              ],
-            ),
-          ),
+          const SectionTitle('Cash flow'),
+          Builder(builder: (context) {
+            final spentT = trend.map((e) => e.value).toList();
+            final savedT = state.savedTrend(6);
+            // Start at the first month with any money, so new users don't see empty months.
+            var first = 0;
+            while (first < spentT.length - 1 && spentT[first] <= 0 && inTrend[first] <= 0 && savedT[first] <= 0) {
+              first++;
+            }
+            final anySaved = savedT.skip(first).any((v) => v > 0);
+            return Panel(
+              key: ValueKey('flow-${state.month}'),
+              child: FlowBars(
+                spent: spentT.sublist(first),
+                received: inTrend.sublist(first),
+                saved: anySaved ? savedT.sublist(first) : null,
+                labels: trend.skip(first).map((e) => monthShort(e.key)).toList(),
+              ),
+            );
+          }),
           SectionTitle('Recent', action: 'See all', onAction: onSeeAll),
           if (recent.isEmpty)
             const Panel(child: _Empty(icon: Icons.add_card_rounded, text: 'Tap Add to record your first expense.'))
@@ -183,16 +179,7 @@ class _HeroCard extends StatelessWidget {
     final net = received - spent - invested;
 
     return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: const Color(0xFF233765)),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF1A3A8F), Color(0xFF0F1C40), Color(0xFF0B1226)],
-          stops: [0, 0.55, 1],
-        ),
-      ),
+      decoration: heroDecoration,
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
@@ -213,43 +200,22 @@ class _HeroCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Total spent',
-                              style: TextStyle(color: Color(0xFFB7C4E6), fontSize: 13, fontWeight: FontWeight.w500)),
-                          const SizedBox(height: 6),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              money(spent),
-                              style: const TextStyle(
-                                fontSize: 38,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                                letterSpacing: -1,
-                                height: 1.05,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                const Text('Total spent',
+                    style: TextStyle(color: heroSoft, fontSize: 13, fontWeight: FontWeight.w500)),
+                const SizedBox(height: 6),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    money(spent),
+                    style: const TextStyle(
+                      fontSize: 38,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      letterSpacing: -1,
+                      height: 1.05,
                     ),
-                    if (b != null)
-                      RingProgress(
-                        value: fraction,
-                        color: usageColor(fraction),
-                        size: 72,
-                        stroke: 8,
-                        child: Text('${(fraction * 100).round()}%',
-                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Colors.white)),
-                      ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: 10),
                 if (b == null)
@@ -269,16 +235,27 @@ class _HeroCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    spent <= b ? '${money(b - spent)} left of ${money(b)} budget' : '${money(spent - b)} over budget',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: spent <= b ? const Color(0xFFB7C4E6) : AppColors.spend,
-                      fontWeight: spent <= b ? FontWeight.w500 : FontWeight.w700,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          spent <= b ? '${money(b - spent)} left of ${money(b)}' : '${money(spent - b)} over budget',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: spent <= b ? heroSoft : AppColors.spend,
+                            fontWeight: spent <= b ? FontWeight.w500 : FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      Text('${(fraction * 100).round()}% used',
+                          style: TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w700, color: usageColor(fraction))),
+                    ],
                   ),
                 ],
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
+                Divider(height: 1, color: Colors.white.withValues(alpha: 0.1)),
+                const SizedBox(height: 14),
                 _MoneySplit(received: received, spent: spent, invested: invested, left: net),
               ],
             ),
@@ -305,7 +282,7 @@ class _MoneySplit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const soft = Color(0xFFB7C4E6);
+    const soft = heroSoft;
     final putIn = invested > 0 ? invested : 0.0;
     final scale = [received, spent + putIn].reduce((a, b) => a > b ? a : b);
     int flex(double v) => scale <= 0 || v <= 0 ? 0 : (v / scale * 1000).round().clamp(1, 1000).toInt();
@@ -334,25 +311,23 @@ class _MoneySplit extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 10),
                 child: Text(note, style: const TextStyle(fontSize: 12, color: soft)),
               ),
-            Text(value, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: color)),
+            Text(value,
+                style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: strong ? (color == AppColors.bad ? AppColors.bad : AppColors.receive) : Colors.white)),
           ],
         ),
       );
     }
 
     final bars = [
-      if (flex(spent) > 0) Expanded(flex: flex(spent), child: Container(color: AppColors.spend)),
+      if (flex(spent) > 0) Expanded(flex: flex(spent), child: Container(color: AppColors.spent)),
       if (flex(putIn) > 0) Expanded(flex: flex(putIn), child: Container(color: AppColors.accent2)),
       if (flex(left) > 0) Expanded(flex: flex(left), child: Container(color: AppColors.receive)),
     ];
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.22),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Column(
+    return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
@@ -378,7 +353,7 @@ class _MoneySplit extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 2),
-          row(AppColors.spend, 'Spent', money(spent), note: share(spent)),
+          row(AppColors.spent, 'Spent', money(spent), note: share(spent)),
           if (invested >= 0)
             row(AppColors.accent2, 'Invested', money(invested), note: share(invested))
           else
@@ -388,7 +363,6 @@ class _MoneySplit extends StatelessWidget {
           else
             row(AppColors.bad, 'Spent more than came in', money(-left), strong: true),
         ],
-      ),
     );
   }
 }
@@ -464,7 +438,7 @@ class _BreakdownState extends State<_Breakdown> {
         children: [
           Row(
             children: [
-              tab(Segment.spent, 'Spent', state.spentIn(m), AppColors.spend),
+              tab(Segment.spent, 'Spent', state.spentIn(m), AppColors.spent),
               const SizedBox(width: 8),
               tab(Segment.invested, 'Invested', state.netSavedIn(m), AppColors.accent2),
               const SizedBox(width: 8),
@@ -510,78 +484,34 @@ class _DonutSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final top = entries.take(5).toList();
-    final rest = entries.skip(5).fold<double>(0, (s, e) => s + e.value);
+    // The rows below name each colour, so the donut needs no legend of its own.
+    final top = entries.take(6).toList();
+    final rest = entries.skip(6).fold<double>(0, (s, e) => s + e.value);
     final values = [...top.map((e) => e.value), if (rest > 0) rest];
     final colors = [...top.map((e) => categoryFor(e.key).color), if (rest > 0) AppColors.muted];
-
-    return Row(
-      children: [
-        Donut(
-          values: values,
-          colors: colors,
-          size: 124,
-          stroke: 15,
+    final lead = top.first;
+    return Center(
+      child: Donut(
+        values: values,
+        colors: colors,
+        size: 150,
+        stroke: 16,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 22),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('${entries.length}',
-                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.text)),
-              Text(entries.length == 1 ? 'category' : 'categories',
-                  style: const TextStyle(fontSize: 11, color: AppColors.muted)),
+              Text(total <= 0 ? '' : '${(lead.value / total * 100).round()}%',
+                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.text)),
+              Text(categoryFor(lead.key).label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
             ],
           ),
         ),
-        const SizedBox(width: 18),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (var i = 0; i < top.length; i++)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 9,
-                        height: 9,
-                        decoration: BoxDecoration(color: colors[i], shape: BoxShape.circle),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(categoryFor(top[i].key).label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontSize: 12.5, color: AppColors.text)),
-                      ),
-                      Text(total <= 0 ? '' : '${(top[i].value / total * 100).round()}%',
-                          style: const TextStyle(fontSize: 12.5, color: AppColors.muted, fontWeight: FontWeight.w600)),
-                    ],
-                  ),
-                ),
-              if (rest > 0)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 9,
-                        height: 9,
-                        decoration: const BoxDecoration(color: AppColors.muted, shape: BoxShape.circle),
-                      ),
-                      const SizedBox(width: 8),
-                      const Expanded(
-                        child: Text('Everything else', style: TextStyle(fontSize: 12.5, color: AppColors.text)),
-                      ),
-                      Text(total <= 0 ? '' : '${(rest / total * 100).round()}%',
-                          style: const TextStyle(fontSize: 12.5, color: AppColors.muted, fontWeight: FontWeight.w600)),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -618,7 +548,7 @@ class _BillRow extends StatelessWidget {
               ],
             ),
           ),
-          Text(money(bill.amount), style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.spend)),
+          Text(money(bill.amount), style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.text)),
         ],
       ),
     );
