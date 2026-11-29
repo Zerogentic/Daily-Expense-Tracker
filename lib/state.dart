@@ -27,6 +27,8 @@ class AppState extends ChangeNotifier {
   Future<void> load() async {
     await _loadCategories();
     txns = await _db.allTxns();
+    myUpi = await _db.getSetting('my_upi') ?? '';
+    myUpiName = await _db.getSetting('my_upi_name') ?? '';
     await _loadRefunds();
     await _loadPeople();
     if (await _db.getSetting('returns_fix_v1') != '1') {
@@ -290,6 +292,50 @@ class AppState extends ChangeNotifier {
       return r != 0 ? r : b.date.compareTo(a.date);
     });
     return list;
+  }
+
+  /// Your UPI ID and the name shown with it, for payment requests.
+  String myUpi = '';
+  String myUpiName = '';
+
+  Future<void> setMyUpi(String id, String name) async {
+    myUpi = id.trim();
+    myUpiName = name.trim();
+    await _db.setSetting('my_upi', myUpi);
+    await _db.setSetting('my_upi_name', myUpiName);
+    notifyListeners();
+  }
+
+  /// A UPI payment link (also what the QR code holds) for [amount] to you.
+  String upiLink(double amount, String note) {
+    final parts = [
+      'pa=$myUpi',
+      if (myUpiName.isNotEmpty) 'pn=${Uri.encodeComponent(myUpiName)}',
+      'am=${amount.toStringAsFixed(2)}',
+      'cu=INR',
+      'tn=${Uri.encodeComponent(note)}',
+    ];
+    return 'upi://pay?${parts.join('&')}';
+  }
+
+  /// The message sent with a payment request.
+  String requestText(Person p, {required double amount, String? forWhat}) {
+    final items = forWhat != null
+        ? <String>[]
+        : [
+            for (final e in entriesOf(p).where((e) => e.kind == LedgerKind.split).take(5))
+              '• ${e.note} (${dayMonth(e.date)}): ${money(e.amount)}',
+          ];
+    return [
+      forWhat == null
+          ? 'Hi ${p.name}, you owe me ${money(amount)}.'
+          : 'Hi ${p.name}, your share for $forWhat is ${money(amount)}.',
+      if (items.isNotEmpty) '',
+      ...items,
+      '',
+      'Pay by UPI to $myUpi${myUpiName.isEmpty ? '' : ' ($myUpiName)'}, or scan the QR code with any UPI app.',
+      'Thanks!',
+    ].join('\n');
   }
 
   /// A friendly message listing what [p] owes.
@@ -784,6 +830,9 @@ class AppState extends ChangeNotifier {
 
   Future<void> clearAll() async {
     await _db.clearAll();
+    // Your UPI ID describes you, not your data: keep it.
+    await _db.setSetting('my_upi', myUpi);
+    await _db.setSetting('my_upi_name', myUpiName);
     txns = [];
     budgets = {};
     bills = [];

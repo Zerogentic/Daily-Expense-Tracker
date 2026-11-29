@@ -213,8 +213,8 @@ class PersonScreen extends StatelessWidget {
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(side: const BorderSide(color: AppColors.border)),
                             onPressed: () => remind(context, person),
-                            icon: const Icon(Icons.send_rounded, size: 18),
-                            label: const Text('Remind'),
+                            icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                            label: const Text('Request'),
                           ),
                         ),
                         const SizedBox(width: 10),

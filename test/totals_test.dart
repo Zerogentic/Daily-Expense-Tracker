@@ -194,4 +194,15 @@ void main() {
     expect(state.netAmount(dinner), 3000);
     expect(state.reminderText(ravi), contains('Ravi'));
   });
+
+  test('UPI payment requests', () async {
+    await state.setMyUpi('rajesh@okhdfcbank', 'Rajesh Kumar');
+    expect(state.upiLink(1170, 'Split: BigBasket'),
+        'upi://pay?pa=rajesh@okhdfcbank&pn=Rajesh%20Kumar&am=1170.00&cu=INR&tn=Split%3A%20BigBasket');
+    final ravi = await state.addPerson('Ravi');
+    final text = state.requestText(ravi, amount: 1170, forWhat: 'BigBasket');
+    expect(text, contains('₹1,170'));
+    expect(text, contains('rajesh@okhdfcbank'));
+    await state.setMyUpi('', '');
+  });
 }

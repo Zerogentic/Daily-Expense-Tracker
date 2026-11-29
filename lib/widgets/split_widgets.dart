@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../format.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'payment_request.dart';
 import 'txn_widgets.dart';
 
 /// On a transaction page: who it was split with, who paid it, or which
@@ -77,6 +77,11 @@ class PeopleSection extends StatelessWidget {
         else ...[
           line('You', money((txn.amount - theirs).clamp(0, double.infinity).toDouble()), AppColors.text),
           for (final e in splits) line(name(e), money(e.amount), AppColors.receive),
+          TextButton.icon(
+            onPressed: () => requestFromSplit(context, txn),
+            icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+            label: const Text('Request payment'),
+          ),
         ],
         TextButton.icon(
           onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SplitScreen(txn: txn))),
@@ -720,8 +725,5 @@ class _FriendPaidScreenState extends State<FriendPaidScreen> {
   }
 }
 
-/// Opens the phone's share sheet (WhatsApp, SMS…) with a friendly reminder.
-Future<void> remind(BuildContext context, Person person) async {
-  final text = AppScope.read(context).reminderText(person);
-  await Share.share(text);
-}
+/// Asks [person] to pay back everything they owe, with a UPI QR code.
+Future<void> remind(BuildContext context, Person person) => requestPayment(context, person);

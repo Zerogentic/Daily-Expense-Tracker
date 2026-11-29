@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
+import '../widgets/payment_request.dart';
 import '../widgets/txn_widgets.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -21,6 +22,22 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
         children: [
+          const SectionTitle('Payments'),
+          Panel(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: ListTile(
+              leading: const Icon(Icons.qr_code_2_rounded, color: AppColors.accent),
+              title: const Text('Your UPI ID'),
+              subtitle: Text(
+                state.myUpi.isEmpty
+                    ? 'Not set. Used when you ask friends to pay you back.'
+                    : '${state.myUpi}${state.myUpiName.isEmpty ? '' : ' · ${state.myUpiName}'}',
+                style: const TextStyle(color: AppColors.muted),
+              ),
+              trailing: const Icon(Icons.edit_rounded, color: AppColors.muted, size: 20),
+              onTap: () => editMyUpi(context),
+            ),
+          ),
           const SectionTitle('Categories'),
           const Padding(
             padding: EdgeInsets.fromLTRB(6, 0, 6, 10),
