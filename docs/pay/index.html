@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#05070D">
+<title>Pay by UPI</title>
+<style>
+  :root {
+    --bg: #05070D; --surface: #0D1322; --surface2: #141C2F; --border: #1E2A44;
+    --accent: #2F7BFF; --accent2: #22D3EE; --text: #F2F5FB; --muted: #8A96B0; --good: #34D399; --bad: #F87171;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 440px; margin: 0 auto; padding: 28px 16px 40px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 22px; padding: 24px 20px; }
+  .to { color: var(--muted); font-size: 15px; text-align: center; margin: 0; }
+  .to b { color: var(--text); font-weight: 650; }
+  .amount { font-size: 46px; font-weight: 800; letter-spacing: -0.02em; text-align: center; margin: 6px 0 2px;
+    color: var(--good); font-variant-numeric: tabular-nums; }
+  .note { text-align: center; color: var(--muted); margin: 0 0 22px; font-size: 14.5px; }
+  .vpa { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; margin-bottom: 18px; }
+  .vpa span { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14.5px; word-break: break-all; }
+  .vpa small { display: block; color: var(--muted); font-family: inherit; font-size: 12px; }
+  button, a.btn { font: inherit; cursor: pointer; border: 0; text-decoration: none; display: flex; align-items: center;
+    justify-content: center; gap: 8px; border-radius: 16px; min-height: 52px; width: 100%; }
+  .primary { background: var(--accent); color: #fff; font-weight: 700; font-size: 17px; }
+  .primary:active { filter: brightness(0.92); }
+  .apps { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 12px; }
+  .app { background: var(--surface2); color: var(--text); border: 1px solid var(--border); font-weight: 600; font-size: 15px; min-height: 48px; }
+  .ghost { background: transparent; color: var(--accent2); font-weight: 600; min-height: 40px; width: auto; padding: 0 6px; }
+  .label { color: var(--muted); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700; margin: 22px 0 8px; }
+  #qrbox { display: none; margin-top: 14px; text-align: center; }
+  #qr { display: inline-block; background: #fff; padding: 14px; border-radius: 16px; }
+  #qr img, #qr canvas { display: block; width: 200px; height: 200px; }
+  .fine { color: var(--muted); font-size: 12.5px; text-align: center; margin: 18px 4px 0; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--surface2);
+    border: 1px solid var(--border); padding: 10px 16px; border-radius: 12px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+  .error h1 { font-size: 20px; margin: 0 0 6px; }
+  .error p { color: var(--muted); margin: 0; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 22px; }
+  footer b { color: var(--accent); font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <div class="card" id="pay" hidden>
+    <p class="to">Pay <b id="name"></b></p>
+    <div class="amount" id="amount"></div>
+    <p class="note" id="note"></p>
+
+    <div class="vpa">
+      <span><small>UPI ID</small><span id="vpa"></span></span>
+      <button class="ghost" id="copy" type="button">Copy</button>
+    </div>
+
+    <a class="btn primary" id="payAny">Pay with UPI app</a>
+
+    <div class="label">Or open</div>
+    <div class="apps" id="apps"></div>
+
+    <div style="text-align:center;margin-top:16px">
+      <button class="ghost" id="showQr" type="button" style="margin:0 auto">Show QR code</button>
+    </div>
+    <div id="qrbox"><div id="qr"></div></div>
+
+    <p class="fine">The money goes straight from your UPI app to this UPI ID. This page doesn't take payments or store anything. Check the name and UPI ID before you pay.</p>
+  </div>
+
+  <div class="card error" id="bad" hidden>
+    <h1>This payment link isn't complete</h1>
+    <p>Ask the person who sent it to share it again, or pay them using their UPI ID.</p>
+  </div>
+
+  <footer>Requested with Daily Expense Tracker · <b>Zero gentic</b></footer>
+</main>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var pa = (q.get('pa') || '').trim();
+  var pn = (q.get('pn') || '').trim().slice(0, 60);
+  var am = (q.get('am') || '').trim();
+  var tn = (q.get('tn') || '').trim().slice(0, 80);
+  var amount = Number(am);
+  var ok = /^[a-zA-Z0-9.\-_]{2,}@[a-zA-Z]{2,}$/.test(pa) && /^\d{1,7}(\.\d{1,2})?$/.test(am) && amount > 0;
+  if (!ok) { document.getElementById('bad').hidden = false; return; }
+
+  var params = 'pa=' + encodeURIComponent(pa).replace(/%40/g, '@') +
+    (pn ? '&pn=' + encodeURIComponent(pn) : '') +
+    '&am=' + amount.toFixed(2) + '&cu=INR' + (tn ? '&tn=' + encodeURIComponent(tn) : '');
+  var upi = 'upi://pay?' + params;
+
+  var money = '₹' + amount.toLocaleString('en-IN', { minimumFractionDigits: amount % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  document.title = 'Pay ' + money + (pn ? ' to ' + pn : '');
+  document.getElementById('name').textContent = pn || pa;
+  document.getElementById('amount').textContent = money;
+  document.getElementById('note').textContent = tn;
+  document.getElementById('vpa').textContent = pa;
+  document.getElementById('pay').hidden = false;
+
+  var ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  var payAny = document.getElementById('payAny');
+  payAny.href = upi;
+  if (ios) payAny.style.display = 'none'; // iPhones need a specific app below
+
+  var apps = ios
+    ? [['Google Pay', 'gpay://upi/pay?'], ['PhonePe', 'phonepe://pay?'], ['Paytm', 'paytmmp://pay?'], ['BHIM', 'bhim://upi/pay?']]
+    : [['Google Pay', 'tez://upi/pay?'], ['PhonePe', 'phonepe://pay?'], ['Paytm', 'paytmmp://pay?'], ['BHIM', 'bhim://upi/pay?']];
+  var box = document.getElementById('apps');
+  apps.forEach(function (a) {
+    var link = document.createElement('a');
+    link.className = 'btn app';
+    link.href = a[1] + params;
+    link.textContent = a[0];
+    box.appendChild(link);
+  });
+
+  var toast = document.getElementById('toast'), timer;
+  function say(text) {
+    toast.textContent = text; toast.classList.add('show');
+    clearTimeout(timer); timer = setTimeout(function () { toast.classList.remove('show'); }, 1800);
+  }
+  document.getElementById('copy').onclick = function () {
+    try {
+      navigator.clipboard.writeText(pa).then(function () { say('UPI ID copied'); }, function () { say(pa); });
+    } catch (e) { say(pa); }
+  };
+
+  var made = false;
+  document.getElementById('showQr').onclick = function () {
+    var qrbox = document.getElementById('qrbox');
+    var open = qrbox.style.display === 'block';
+    qrbox.style.display = open ? 'none' : 'block';
+    if (!made && window.QRCode) {
+      new QRCode(document.getElementById('qr'), { text: upi, width: 400, height: 400, correctLevel: QRCode.CorrectLevel.M });
+      made = true;
+    } else if (!window.QRCode) {
+      document.getElementById('qr').textContent = 'QR code unavailable';
+    }
+  };
+})();
+</script>
+</body>
+</html>
