@@ -96,6 +96,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
           duration: const Duration(milliseconds: 220),
           child: Container(
             key: ValueKey(t.id),
+            width: double.infinity,
             decoration: heroDecoration,
             padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
             child: Column(
