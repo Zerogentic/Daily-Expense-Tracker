@@ -1,4 +1,5 @@
 import 'package:expensetracker/models.dart';
+import 'package:expensetracker/services/categorizer.dart';
 import 'package:expensetracker/services/db.dart';
 import 'package:expensetracker/state.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -140,11 +141,21 @@ void main() {
     expect(salary(DateTime(2026, 8, 20), note: 'Sep salary advance').budgetMonth, DateTime(2026, 9));
     expect(salary(DateTime(2026, 9, 1)).budgetMonth, DateTime(2026, 9));
     expect(salary(DateTime(2026, 12, 30)).budgetMonth, DateTime(2027, 1));
-    // Only salary moves.
+    // Rent paid or received at month end is for the next month too; other money stays.
     expect(Txn(amount: 500, type: TxnType.credit, category: 'misc_income', date: DateTime(2026, 8, 30)).budgetMonth,
         DateTime(2026, 8));
-    expect(Txn(amount: 500, type: TxnType.debit, category: 'rent', date: DateTime(2026, 8, 30)).budgetMonth,
+    expect(Txn(amount: 500, type: TxnType.debit, category: 'food', date: DateTime(2026, 8, 30)).budgetMonth,
         DateTime(2026, 8));
+    expect(Txn(amount: 18000, type: TxnType.debit, category: 'rent', date: DateTime(2026, 11, 28)).budgetMonth,
+        DateTime(2026, 12));
+    expect(Txn(amount: 18000, type: TxnType.debit, category: 'rent', date: DateTime(2026, 11, 5)).budgetMonth,
+        DateTime(2026, 11));
+    expect(Txn(amount: 15000, type: TxnType.credit, category: 'rent_income', date: DateTime(2026, 11, 29)).budgetMonth,
+        DateTime(2026, 12));
+    expect(Txn(amount: 15000, type: TxnType.credit, category: 'rent_income', note: 'Dec rent', date: DateTime(2026, 11, 20)).budgetMonth,
+        DateTime(2026, 12));
+    expect(Categorizer.categorize(merchant: 'Suresh', text: 'Rent for Dec credited', type: TxnType.credit), 'rent_income');
+    expect(Categorizer.categorize(merchant: 'Suresh', text: 'credited to current a/c', type: TxnType.credit), 'income');
 
     final aug = DateTime(2026, 8), sep = DateTime(2026, 9);
     final paid = await add('Acme Payroll', 90000, TxnType.credit, 'salary', DateTime(2026, 8, 30, 10));

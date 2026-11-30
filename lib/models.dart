@@ -8,11 +8,15 @@ const _monthNames = [
   ['dec', 'december'],
 ];
 
-/// Salary credited in the last 5 days of a month, or from the 15th onward
-/// with the next month named in the message ("Sep salary"), pays for the
-/// next month, so it counts there. Salary on the 1st-3rd already does.
-bool salaryCountsNextMonth(Txn t) {
-  if (t.isExpense || t.category != 'salary') return false;
+/// Salary and rent (received or paid) that can count toward the next month.
+bool movesToNextMonth(Txn t) =>
+    t.isExpense ? t.category == 'rent' : (t.category == 'salary' || t.category == 'rent_income');
+
+/// Salary or rent in the last 5 days of a month, or from the 15th onward
+/// with the next month named in the message ("Sep salary", "Dec rent"),
+/// is for the next month, so it counts there. On the 1st-3rd it already does.
+bool countsNextMonth(Txn t) {
+  if (!movesToNextMonth(t)) return false;
   final day = t.date.day;
   final daysInMonth = DateTime(t.date.year, t.date.month + 1, 0).day;
   if (day > daysInMonth - 5) return true;
@@ -65,7 +69,7 @@ class Txn {
   DateTime get budgetMonth {
     final chosen = countMonth;
     if (chosen != null) return DateTime(chosen ~/ 100, chosen % 100);
-    if (salaryCountsNextMonth(this)) return DateTime(date.year, date.month + 1);
+    if (countsNextMonth(this)) return DateTime(date.year, date.month + 1);
     return DateTime(date.year, date.month);
   }
 
@@ -450,6 +454,7 @@ const List<Category> builtInCategories = [
   Category('deposits', 'FD, RD & PPF', Icons.lock_clock_rounded, Color(0xFF22D3EE), saving: true),
   Category('other', 'Unknown', Icons.help_outline_rounded, Color(0xFF9CA3AF)),
   Category('salary', 'Salary', Icons.work_rounded, Color(0xFF34D399), income: true),
+  Category('rent_income', 'Rent received', Icons.home_work_rounded, Color(0xFFA78BFA), income: true),
   Category('refund', 'Refunds & cashback', Icons.replay_rounded, Color(0xFF22D3EE), income: true),
   Category('misc_income', 'Other income', Icons.savings_rounded, Color(0xFF4ADE80), income: true),
   // Real returns you earned: income.

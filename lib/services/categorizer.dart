@@ -78,6 +78,7 @@ class Categorizer {
 
     if (type == TxnType.credit) {
       if (hay.contains('salary') || hay.contains('sal ') || hay.contains('payroll')) return 'salary';
+      if (RegExp(r'(?<![a-z])(rent|rental)(?![a-z])').hasMatch(hay)) return 'rent_income';
       // Dividends and interest are returns you earned: income, even from a fund or FD.
       if (RegExp(r'(?<![a-z])(dividend|div pay|interest|int\.? ?pd|int\.? ?paid|int\.? ?cr|int\.? ?credit)',
               caseSensitive: false)

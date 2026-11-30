@@ -567,7 +567,7 @@ class _TxnDetails extends StatelessWidget {
                 onTap: () => renamePayee(context, txn)),
             _row('Amount', '${money(txn.amount)} · ${dayMonth(txn.date)}, ${timeOfDay(txn.date)}',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AddTxnScreen(existing: txn)))),
-            if (!txn.isExpense && txn.category == 'salary') ...[
+            if (movesToNextMonth(txn)) ...[
               Material(
                 color: AppColors.surface2,
                 borderRadius: BorderRadius.circular(14),
@@ -582,7 +582,7 @@ class _TxnDetails extends StatelessWidget {
                     title: Text('Count in ${monthTitle(next)}'),
                     subtitle: Text(
                       inNext
-                          ? 'Paid ${dayMonth(txn.date)} for next month\'s spending'
+                          ? 'Paid ${dayMonth(txn.date)}, for ${monthTitle(next)}'
                           : 'Counts in ${monthTitle(txn.date)}, when it was paid',
                       style: const TextStyle(color: AppColors.muted, fontSize: 12.5),
                     ),
