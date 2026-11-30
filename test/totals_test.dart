@@ -251,7 +251,8 @@ void main() {
 
   test('Need, Want and Regret: defaults, learning and totals', () async {
     final now = DateTime.now();
-    final rent = await add('Landlord', 18000, TxnType.debit, 'rent', now.subtract(const Duration(hours: 3)));
+    // A bill, not rent: rent paid at month end counts in the next month.
+    final rent = await add('Airtel', 18000, TxnType.debit, 'bills', now.subtract(const Duration(hours: 3)));
     final pizza = await add('Swiggy', 600, TxnType.debit, 'food', now.subtract(const Duration(hours: 2)));
     expect(state.labelOf(rent), SpendLabel.need);
     expect(state.labelOf(pizza), SpendLabel.want);
