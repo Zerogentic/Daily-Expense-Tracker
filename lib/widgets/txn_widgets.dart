@@ -6,6 +6,7 @@ import '../models.dart';
 import '../screens/add_txn_screen.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'spend_labels.dart';
 import 'split_widgets.dart';
 
 class CategoryIcon extends StatelessWidget {
@@ -96,6 +97,10 @@ class TxnTile extends StatelessWidget {
                   ),
                   if (gone)
                     Padding(padding: const EdgeInsets.only(top: 3), child: _statusTag(state, txn))
+                  else if (state.labelable(txn) && state.labelOf(txn) == SpendLabel.regret)
+                    Padding(
+                        padding: const EdgeInsets.only(top: 3),
+                        child: Tag('Regret', color: SpendLabel.regret.color))
                   else if (reduced)
                     Text('of ${money(txn.amount)}', style: const TextStyle(fontSize: 11.5, color: AppColors.muted)),
                 ],
@@ -593,6 +598,7 @@ class _TxnDetails extends StatelessWidget {
                 await changeCategory(context, txn, key);
               }
             }),
+            if (state.labelable(txn)) SpendLabelChips(txn: txn),
             if (txn.account.isNotEmpty) _row('Account', txn.account),
             const SizedBox(height: 4),
             Material(

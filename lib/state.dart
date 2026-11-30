@@ -31,6 +31,11 @@ class AppState extends ChangeNotifier {
     await _loadCategories();
     txns = await _db.allTxns();
     myUpi = await _db.getSetting('my_upi') ?? '';
+    _labels = {for (final e in (await _db.spendLabels()).entries) e.key: SpendLabel.values[e.value]};
+    _learnLabels();
+    reviewReminderAsked = await _db.getSetting('review_reminder') != null;
+    reviewReminder = await _db.getSetting('review_reminder') == '1';
+    if (reviewReminder) Reminders.scheduleDailyReview(ask: false);
     myUpiName = await _db.getSetting('my_upi_name') ?? '';
     autoRequest = (await _db.getSetting('auto_request') ?? '1') == '1';
     await _loadRefunds();
@@ -366,6 +371,94 @@ class AppState extends ChangeNotifier {
       body: '${money(balanceOf(p))} is still due. Tap to send a reminder.',
       at: DateTime(now.year, now.month, now.day + Reminders.afterDays, 10),
     );
+  }
+
+  // ---------- Need / Want / Regret ----------
+
+  /// Labels you chose, by transaction id.
+  Map<int, SpendLabel> _labels = {};
+
+  /// Your latest label for each payee, used to suggest the next one.
+  Map<String, SpendLabel> _learnedLabels = {};
+
+  /// Categories that are usually a need. Everything else starts as a want;
+  /// nothing is called a regret until you say so.
+  static const needCategories = {'rent', 'bills', 'groceries', 'health', 'education', 'emi', 'fuel', 'transport'};
+
+  bool reviewReminder = false;
+  bool reviewReminderAsked = false;
+
+  void _learnLabels() {
+    final learned = <String, SpendLabel>{};
+    final byDate = txns.where((t) => t.id != null && _labels.containsKey(t.id) && t.merchant.isNotEmpty).toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+    for (final t in byDate) {
+      learned[t.merchant.toLowerCase().trim()] = _labels[t.id]!;
+    }
+    _learnedLabels = learned;
+  }
+
+  /// Spending that can be labelled: counted, not savings.
+  bool labelable(Txn t) => t.countsAsSpend && counted(t) > 0;
+
+  /// The label you chose, or null if it's still a suggestion.
+  SpendLabel? chosenLabel(Txn t) => t.id == null ? null : _labels[t.id];
+
+  /// Your label; else what you chose last time for this payee; else the category's usual one.
+  SpendLabel labelOf(Txn t) {
+    final own = chosenLabel(t);
+    if (own != null) return own;
+    final learned = _learnedLabels[t.merchant.toLowerCase().trim()];
+    if (learned != null) return learned;
+    return needCategories.contains(t.category) ? SpendLabel.need : SpendLabel.want;
+  }
+
+  Future<void> setLabel(Txn t, SpendLabel label) async {
+    if (t.id == null) return;
+    _labels[t.id!] = label;
+    await _db.setSpendLabel(t.id!, label.index);
+    _learnLabels();
+    notifyListeners();
+  }
+
+  Map<SpendLabel, double> labelTotals(DateTime m) {
+    final out = {for (final l in SpendLabel.values) l: 0.0};
+    for (final t in txnsIn(m)) {
+      if (!labelable(t)) continue;
+      final l = labelOf(t);
+      out[l] = out[l]! + counted(t);
+    }
+    return out;
+  }
+
+  /// Spends from the last 7 days you haven't labelled yet, oldest first.
+  List<Txn> get toReview {
+    final since = DateTime.now().subtract(const Duration(days: 7));
+    return txns.where((t) => labelable(t) && chosenLabel(t) == null && t.date.isAfter(since)).toList()
+      ..sort((a, b) => a.date.compareTo(b.date));
+  }
+
+  /// What [monthly] put into a SIP grows to in [years] at [yearlyRate] a year.
+  static double sipValue(double monthly, int years, {double yearlyRate = 0.12}) {
+    final r = yearlyRate / 12;
+    final n = years * 12;
+    var growth = 1.0;
+    for (var i = 0; i < n; i++) {
+      growth *= 1 + r;
+    }
+    return monthly * ((growth - 1) / r) * (1 + r);
+  }
+
+  Future<void> setReviewReminder(bool on) async {
+    reviewReminder = on;
+    reviewReminderAsked = true;
+    await _db.setSetting('review_reminder', on ? '1' : '0');
+    notifyListeners();
+    if (on) {
+      await Reminders.scheduleDailyReview();
+    } else {
+      await Reminders.cancelDailyReview();
+    }
   }
 
   /// Your UPI ID and the name shown with it, for payment requests.
@@ -909,6 +1002,9 @@ class AppState extends ChangeNotifier {
     await _db.setSetting('my_upi', myUpi);
     await _db.setSetting('my_upi_name', myUpiName);
     await _db.setSetting('auto_request', autoRequest ? '1' : '0');
+    if (reviewReminderAsked) await _db.setSetting('review_reminder', reviewReminder ? '1' : '0');
+    _labels = {};
+    _learnedLabels = {};
     txns = [];
     budgets = {};
     bills = [];

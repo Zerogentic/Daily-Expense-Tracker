@@ -5,6 +5,7 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets/charts.dart';
+import '../widgets/spend_labels.dart';
 import '../widgets/txn_widgets.dart';
 import 'activity_screen.dart';
 import 'settings_screen.dart';
@@ -34,6 +35,8 @@ class HomeScreen extends StatelessWidget {
           _Header(state: state),
           const SizedBox(height: 10),
           _HeroCard(state: state, spent: spent, received: received, onSetBudget: onOpenBudgets),
+          const SizedBox(height: 12),
+          const SpendMixCard(),
           if (bills.isNotEmpty) ...[
             SectionTitle('Bills due', action: 'All bills', onAction: onOpenBills),
             Panel(

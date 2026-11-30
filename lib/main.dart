@@ -6,6 +6,7 @@ import 'screens/activity_screen.dart';
 import 'screens/add_txn_screen.dart';
 import 'screens/bills_screen.dart';
 import 'screens/people_screen.dart';
+import 'screens/review_screen.dart';
 import 'screens/budgets_screen.dart';
 import 'screens/home_screen.dart';
 import 'services/db.dart';
@@ -28,8 +29,14 @@ Future<void> main() async {
   // A tapped "hasn't paid you back" reminder opens that friend.
   Reminders.onOpen = (id) =>
       navKey.currentState?.push(MaterialPageRoute(builder: (_) => PersonScreen(personId: id)));
+  Reminders.onReview = () =>
+      navKey.currentState?.push(MaterialPageRoute(builder: (_) => const ReviewScreen()));
   runApp(AppScope(state: state, child: const MoneyApp()));
   WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (Reminders.launchReview) {
+      Reminders.launchReview = false;
+      Reminders.onReview?.call();
+    }
     final id = Reminders.launchPersonId;
     Reminders.launchPersonId = null;
     if (id != null) Reminders.onOpen?.call(id);

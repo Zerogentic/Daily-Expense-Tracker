@@ -510,3 +510,17 @@ Category categoryFor(String key) => categories.firstWhere(
       (c) => c.key == key,
       orElse: () => builtInCategories.firstWhere((c) => c.key == 'other'),
     );
+
+/// Was a spend worth it? Used to spot spending you'd rather cut.
+enum SpendLabel {
+  need('Need', 'Had to pay it', Icons.verified_rounded, Color(0xFF5B9BFF)),
+  want('Want', 'Nice, and worth it', Icons.favorite_border_rounded, Color(0xFFFBBF24)),
+  regret('Regret', "Shouldn't have", Icons.sentiment_dissatisfied_rounded, Color(0xFFFF6B81));
+
+  const SpendLabel(this.label, this.hint, this.icon, this.color);
+
+  final String label;
+  final String hint;
+  final IconData icon;
+  final Color color;
+}

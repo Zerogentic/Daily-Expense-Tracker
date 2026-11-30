@@ -68,6 +68,9 @@ void main() {
       await add('Netflix', 649, TxnType.debit, 'entertainment', day(6));
       await add('+91 98765 43210', 250, TxnType.debit, 'other', day(7));
       await state.addManualRefund(amazon, amount: 1500, date: day(8));
+      await state.setLabel(state.txns.firstWhere((t) => t.merchant == 'Netflix'), SpendLabel.regret);
+      await state.setLabel(state.txns.firstWhere((t) => t.merchant == 'Landlord' && t.date == day(1)), SpendLabel.need);
+      await add('Blinkit', 340, TxnType.debit, 'groceries', now.subtract(const Duration(hours: 1)));
       await state.setBudget(AppState.totalBudgetKey, 40000);
       await state.setBudget('food', 6000);
       final ravi = await state.addPerson('Ravi');
@@ -123,5 +126,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.settings_rounded));
     await shot(tester, '10_settings');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Review '));
+    await shot(tester, '11_review');
   });
 }

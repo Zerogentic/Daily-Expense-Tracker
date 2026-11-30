@@ -13,7 +13,7 @@ class AppDb {
     final dir = await getDatabasesPath();
     final db = await openDatabase(
       p.join(dir, 'money.db'),
-      version: 8,
+      version: 9,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _upgradeToV2(db);
         if (oldVersion < 3) await _upgradeToV3(db);
@@ -22,6 +22,7 @@ class AppDb {
         if (oldVersion < 6) await _upgradeToV6(db);
         if (oldVersion < 7) await _upgradeToV7(db);
         if (oldVersion < 8) await _upgradeToV8(db);
+        if (oldVersion < 9) await _upgradeToV9(db);
       },
       onCreate: (db, version) async {
         await db.execute('''
@@ -59,6 +60,7 @@ class AppDb {
         await _upgradeToV6(db);
         await _upgradeToV7(db);
         await _upgradeToV8(db);
+        await _upgradeToV9(db);
       },
     );
     return AppDb._(db);
@@ -98,6 +100,21 @@ class AppDb {
     await db.execute("ALTER TABLE people ADD COLUMN phone TEXT NOT NULL DEFAULT ''");
     await db.execute('ALTER TABLE people ADD COLUMN requested_at INTEGER');
   }
+
+  /// v9: Need / Want / Regret, as chosen by you (not the suggestions).
+  static Future<void> _upgradeToV9(Database db) async {
+    await db.execute('CREATE TABLE IF NOT EXISTS spend_labels (txn_id INTEGER PRIMARY KEY, label INTEGER NOT NULL)');
+  }
+
+  Future<Map<int, int>> spendLabels() async => {
+        for (final r in await _db.query('spend_labels')) r['txn_id'] as int: r['label'] as int,
+      };
+
+  Future<void> setSpendLabel(int txnId, int label) => _db.insert(
+        'spend_labels',
+        {'txn_id': txnId, 'label': label},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
 
   Future<void> updatePerson(Person p) => _db.update(
         'people',
@@ -289,7 +306,7 @@ class AppDb {
       _db.insert('settings', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
 
   Future<void> clearAll() async {
-    for (final table in ['txns', 'budgets', 'bills', 'rules', 'settings', 'categories', 'aliases', 'refunds', 'people', 'ledger']) {
+    for (final table in ['txns', 'budgets', 'bills', 'rules', 'settings', 'categories', 'aliases', 'refunds', 'people', 'ledger', 'spend_labels']) {
       await _db.delete(table);
     }
   }

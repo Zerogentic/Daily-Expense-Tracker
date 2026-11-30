@@ -237,4 +237,27 @@ void main() {
     await state.settle(state.personById(ravi.id!)!, 450, theyPaid: true);
     expect(state.personById(ravi.id!)!.requestedAt, isNull);
   });
+
+  test('Need, Want and Regret: defaults, learning and totals', () async {
+    final now = DateTime.now();
+    final rent = await add('Landlord', 18000, TxnType.debit, 'rent', now.subtract(const Duration(hours: 3)));
+    final pizza = await add('Swiggy', 600, TxnType.debit, 'food', now.subtract(const Duration(hours: 2)));
+    expect(state.labelOf(rent), SpendLabel.need);
+    expect(state.labelOf(pizza), SpendLabel.want);
+    expect(state.toReview.map((t) => t.id), containsAll([rent.id, pizza.id]));
+
+    await state.setLabel(pizza, SpendLabel.regret);
+    expect(state.toReview.map((t) => t.id), isNot(contains(pizza.id)));
+    // The next Swiggy order is suggested as a regret too, but not yet chosen.
+    final again = await add('Swiggy', 450, TxnType.debit, 'food', now.subtract(const Duration(hours: 1)));
+    expect(state.labelOf(again), SpendLabel.regret);
+    expect(state.chosenLabel(again), isNull);
+
+    final totals = state.labelTotals(DateTime(now.year, now.month));
+    expect(totals[SpendLabel.regret], 1050);
+    expect(totals[SpendLabel.need], greaterThanOrEqualTo(18000));
+
+    // ₹4,200 a month in a SIP at 12% for 10 years is about ₹9.76 lakh.
+    expect(AppState.sipValue(4200, 10), closeTo(975800, 1000));
+  });
 }

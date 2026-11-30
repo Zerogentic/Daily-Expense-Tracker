@@ -50,6 +50,18 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
           ),
+          const SectionTitle('Habits'),
+          Panel(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: SwitchListTile(
+              value: state.reviewReminder,
+              activeThumbColor: AppColors.accent,
+              title: const Text('Daily review at 9 pm'),
+              subtitle: const Text('A reminder to mark the day\'s spends as Need, Want or Regret.',
+                  style: TextStyle(color: AppColors.muted)),
+              onChanged: state.setReviewReminder,
+            ),
+          ),
           const SectionTitle('Categories'),
           const Padding(
             padding: EdgeInsets.fromLTRB(6, 0, 6, 10),
