@@ -152,14 +152,20 @@ class ReportScreen extends StatelessWidget {
                             children: [
                               Text(money(c.now),
                                   style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.text)),
-                              Text(
-                                c.percent == null
-                                    ? 'new'
-                                    : '${c.diff > 0 ? '▲' : '▼'} ${c.percent!.abs()}%',
-                                style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: c.diff > 0 ? AppColors.warn : AppColors.good),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (c.percent != null)
+                                    Icon(c.diff > 0 ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
+                                        size: 13, color: c.diff > 0 ? AppColors.warn : AppColors.good),
+                                  Text(
+                                    c.percent == null ? 'new' : '${c.percent!.abs()}%',
+                                    style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: c.diff > 0 ? AppColors.warn : AppColors.good),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
