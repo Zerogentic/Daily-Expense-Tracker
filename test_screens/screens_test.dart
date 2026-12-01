@@ -30,7 +30,9 @@ Future<void> _loadFonts() async {
 void main() {
   late AppState state;
   final now = DateTime.now();
-  DateTime day(int d) => DateTime(now.year, now.month, d, 10);
+  // Early in a month there isn't enough of it to show, so the pictures use last month.
+  final base = now.day < 10 ? DateTime(now.year, now.month - 1) : DateTime(now.year, now.month);
+  DateTime day(int d) => DateTime(base.year, base.month, d, 10);
 
   setUpAll(() async {
     sqfliteFfiInit();
@@ -50,7 +52,7 @@ void main() {
 
       // Last two months, so the cash-flow chart and budget suggestions have history.
       for (final back in [1, 2]) {
-        DateTime prev(int d) => DateTime(now.year, now.month - back, d, 10);
+        DateTime prev(int d) => DateTime(base.year, base.month - back, d, 10);
         await add('Acme Technologies', 85000, TxnType.credit, 'salary', prev(1));
         await add('Landlord', 18000, TxnType.debit, 'rent', prev(1));
         await add('Myntra', 2600 + back * 300, TxnType.debit, 'shopping', prev(4));
@@ -90,6 +92,7 @@ void main() {
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
     await seed(tester);
+    if (base.month != now.month) state.shiftMonth(-1);
     await tester.pumpWidget(AppScope(state: state, child: const MoneyApp()));
     await shot(tester, '1_overview_top');
     await tester.drag(find.byType(ListView).first, const Offset(0, -700));
