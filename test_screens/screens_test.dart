@@ -132,5 +132,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Review '));
     await shot(tester, '11_review');
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.insights_rounded));
+    await shot(tester, '12_report');
+    await tester.drag(find.byType(ListView).last, const Offset(0, -700));
+    await shot(tester, '13_report_actions');
   });
 }

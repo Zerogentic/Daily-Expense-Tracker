@@ -29,6 +29,13 @@ class Reminders {
   static bool launchReview = false;
 
   static const _reviewId = 900001;
+  static const _reportId = 900002;
+
+  /// Called when the monthly report notification is tapped.
+  static void Function()? onReport;
+
+  /// The monthly report notification opened the app.
+  static bool launchReport = false;
 
   static Future<void> init() async {
     try {
@@ -47,6 +54,10 @@ class Reminders {
           onReview?.call();
           return;
         }
+        if (r.payload == 'report') {
+          onReport?.call();
+          return;
+        }
         final id = int.tryParse(r.payload ?? '');
         if (id != null) onOpen?.call(id);
       });
@@ -54,6 +65,7 @@ class Reminders {
       if (launch?.didNotificationLaunchApp ?? false) {
         final payload = launch?.notificationResponse?.payload ?? '';
         launchReview = payload == 'review';
+        launchReport = payload == 'report';
         launchPersonId = int.tryParse(payload);
       }
       _ready = true;
@@ -148,6 +160,35 @@ class Reminders {
   }
 
   static Future<void> cancelDailyReview() => cancel(_reviewId);
+
+  /// On the 1st of every month at 9 am: "Your monthly report is ready".
+  static Future<void> scheduleMonthlyReport() async {
+    if (!_ready) return;
+    try {
+      final now = tz.TZDateTime.now(tz.local);
+      var at = tz.TZDateTime(tz.local, now.year, now.month, 1, 9);
+      if (!at.isAfter(now)) at = tz.TZDateTime(tz.local, now.year, now.month + 1, 1, 9);
+      await _plugin.zonedSchedule(
+        _reportId,
+        'Your monthly money report is ready',
+        'See your money health score, what changed, and 3 things to do this month.',
+        at,
+        const NotificationDetails(
+          android: AndroidNotificationDetails(
+            'monthly_report',
+            'Monthly report',
+            channelDescription: 'Your money report on the 1st of each month',
+          ),
+          iOS: DarwinNotificationDetails(),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        matchDateTimeComponents: DateTimeComponents.dayOfMonthAndTime,
+        payload: 'report',
+      );
+    } catch (e) {
+      debugPrint('Could not schedule the monthly report: $e');
+    }
+  }
 
   static Future<void> cancel(int personId) async {
     if (!_ready) return;

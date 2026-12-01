@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
@@ -31,6 +32,13 @@ class AppState extends ChangeNotifier {
     await _loadCategories();
     txns = await _db.allTxns();
     myUpi = await _db.getSetting('my_upi') ?? '';
+    setAside = double.tryParse(await _db.getSetting('set_aside') ?? '');
+    try {
+      dismissedNudges = {...(jsonDecode(await _db.getSetting('dismissed_nudges') ?? '[]') as List).cast<String>()};
+    } catch (_) {
+      dismissedNudges = {};
+    }
+    Reminders.scheduleMonthlyReport();
     _labels = {for (final e in (await _db.spendLabels()).entries) e.key: SpendLabel.values[e.value]};
     _learnLabels();
     reviewReminderAsked = await _db.getSetting('review_reminder') != null;
@@ -371,6 +379,29 @@ class AppState extends ChangeNotifier {
       body: '${money(balanceOf(p))} is still due. Tap to send a reminder.',
       at: DateTime(now.year, now.month, now.day + Reminders.afterDays, 10),
     );
+  }
+
+  // ---------- Insights ----------
+
+  /// "Pay yourself first": what you plan to set aside when salary arrives.
+  double? setAside;
+
+  /// Nudges and report actions you dismissed or did.
+  Set<String> dismissedNudges = {};
+
+  Future<void> setSetAside(double amount) async {
+    setAside = amount;
+    await _db.setSetting('set_aside', amount.toStringAsFixed(0));
+    notifyListeners();
+  }
+
+  Future<void> dismissNudge(String key) async {
+    if (!dismissedNudges.add(key)) return;
+    // Keep the list short: only this year's keys matter.
+    final keep = dismissedNudges.toList();
+    if (keep.length > 300) dismissedNudges = keep.sublist(keep.length - 300).toSet();
+    await _db.setSetting('dismissed_nudges', jsonEncode(dismissedNudges.toList()));
+    notifyListeners();
   }
 
   // ---------- Need / Want / Regret ----------
@@ -1005,6 +1036,8 @@ class AppState extends ChangeNotifier {
     if (reviewReminderAsked) await _db.setSetting('review_reminder', reviewReminder ? '1' : '0');
     _labels = {};
     _learnedLabels = {};
+    setAside = null;
+    dismissedNudges = {};
     txns = [];
     budgets = {};
     bills = [];

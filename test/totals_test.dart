@@ -1,4 +1,5 @@
 import 'package:expensetracker/models.dart';
+import 'package:expensetracker/services/insights.dart';
 import 'package:expensetracker/services/categorizer.dart';
 import 'package:expensetracker/services/db.dart';
 import 'package:expensetracker/state.dart';
@@ -271,5 +272,54 @@ void main() {
 
     // ₹4,200 a month in a SIP at 12% for 10 years is about ₹9.76 lakh.
     expect(AppState.sipValue(4200, 10), closeTo(975800, 1000));
+  });
+
+  test('Month-end report: score, what changed and actions', () async {
+    final oct = DateTime(2026, 10), sep = DateTime(2026, 9), nov = DateTime(2026, 11);
+    for (final m in [sep, oct]) {
+      await add('Acme', 100000, TxnType.credit, 'salary', DateTime(m.year, m.month, 2));
+      await add('Swiggy', 3000, TxnType.debit, 'food', DateTime(m.year, m.month, 10));
+      await add('Groww SIP', 10000, TxnType.debit, 'investments', DateTime(m.year, m.month, 5));
+    }
+    await add('Acme', 100000, TxnType.credit, 'salary', DateTime(2026, 11, 2));
+    await add('Swiggy', 6000, TxnType.debit, 'food', DateTime(2026, 11, 10));
+    await add('Zara', 30000, TxnType.debit, 'shopping', DateTime(2026, 11, 12));
+    final r = MonthReport.build(state, nov);
+    expect(r.spent, 36000);
+    expect(r.invested, 0);
+    expect(r.savedRate, closeTo(0.64, 0.001));
+    expect(r.investedMonths, 2);
+    // Food doubled against its usual ₹3,000; shopping is new.
+    final food = r.changes.firstWhere((c) => c.category == 'food');
+    expect(food.percent, 100);
+    expect(r.changes.first.category, 'shopping');
+    // Saving is full marks; nothing invested this month costs the investing part.
+    expect(r.parts.first.points, 30);
+    expect(r.parts[1].points, 0);
+    expect(r.score, inInclusiveRange(40, 80));
+    // Actions: a limit for food, and set aside to reach 15% invested.
+    expect(r.actions.any((a) => a.kind == ActionKind.setLimit && a.category == 'food' && a.amount == 4000), isTrue);
+    final aside = r.actions.firstWhere((a) => a.kind == ActionKind.setAside);
+    expect(aside.amount, 15000);
+    expect(r.actions.length, lessThanOrEqualTo(3));
+  });
+
+  test('Nudges: salary day, unusual spend, budget pace; dismissed ones go away', () async {
+    final now = DateTime(2026, 11, 12, 20);
+    await add('Acme', 90000, TxnType.credit, 'salary', DateTime(2026, 11, 10, 9));
+    for (var i = 1; i <= 5; i++) {
+      await add('Myntra', 1200, TxnType.debit, 'shopping', DateTime(2026, 10, i * 4));
+    }
+    final tv = await add('Croma', 8400, TxnType.debit, 'shopping', DateTime(2026, 11, 11, 18));
+    await state.setBudget(AppState.totalBudgetKey, 12000);
+    final list = nudges(state, now: now);
+    expect(list.first.key, startsWith('salary-'));
+    expect(list.first.amount, 18000);
+    expect(list.any((n) => n.key == 'big-${tv.id}'), isTrue);
+    expect(list.any((n) => n.key.startsWith('pace-')), isTrue); // 70% used by the 12th
+    await state.dismissNudge(list.first.key);
+    expect(nudges(state, now: now).first.key, isNot(startsWith('salary-')));
+    await state.setSetAside(18000);
+    expect(state.setAside, 18000);
   });
 }

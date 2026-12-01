@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../format.dart';
 import '../models.dart';
 import '../state.dart';
+import '../services/insights.dart';
 import '../theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/txn_widgets.dart';
@@ -276,10 +277,4 @@ class _BudgetRow extends StatelessWidget {
       ),
     );
   }
-}
-
-/// A round monthly limit a little above typical spending: ₹1,170 → ₹1,500.
-double suggestLimit(double typical) {
-  final step = typical < 2000 ? 500.0 : (typical < 20000 ? 1000.0 : 5000.0);
-  return ((typical * 1.1) / step).ceil() * step;
 }

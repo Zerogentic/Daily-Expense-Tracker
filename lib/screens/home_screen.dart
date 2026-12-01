@@ -5,6 +5,7 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets/charts.dart';
+import '../widgets/insight_widgets.dart';
 import '../widgets/spend_labels.dart';
 import '../widgets/txn_widgets.dart';
 import 'activity_screen.dart';
@@ -35,6 +36,8 @@ class HomeScreen extends StatelessWidget {
           _Header(state: state),
           const SizedBox(height: 10),
           _HeroCard(state: state, spent: spent, received: received, onSetBudget: onOpenBudgets),
+          const ReportCard(),
+          const NudgeCard(),
           const SizedBox(height: 12),
           const SpendMixCard(),
           if (bills.isNotEmpty) ...[
@@ -128,6 +131,12 @@ class _Header extends StatelessWidget {
               ],
             ),
           ),
+          _RoundIcon(
+              icon: Icons.insights_rounded,
+              size: 42,
+              onTap: () => openReport(context, reportMonthFor(state)),
+            ),
+            const SizedBox(width: 8),
           _RoundIcon(
               icon: Icons.settings_rounded,
               size: 42,

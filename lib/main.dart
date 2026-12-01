@@ -6,6 +6,7 @@ import 'screens/activity_screen.dart';
 import 'screens/add_txn_screen.dart';
 import 'screens/bills_screen.dart';
 import 'screens/people_screen.dart';
+import 'screens/report_screen.dart';
 import 'screens/review_screen.dart';
 import 'screens/budgets_screen.dart';
 import 'screens/home_screen.dart';
@@ -31,8 +32,17 @@ Future<void> main() async {
       navKey.currentState?.push(MaterialPageRoute(builder: (_) => PersonScreen(personId: id)));
   Reminders.onReview = () =>
       navKey.currentState?.push(MaterialPageRoute(builder: (_) => const ReviewScreen()));
+  Reminders.onReport = () {
+    final now = DateTime.now();
+    navKey.currentState?.push(MaterialPageRoute(
+        builder: (_) => ReportScreen(month: DateTime(now.year, now.month - 1))));
+  };
   runApp(AppScope(state: state, child: const MoneyApp()));
   WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (Reminders.launchReport) {
+      Reminders.launchReport = false;
+      Reminders.onReport?.call();
+    }
     if (Reminders.launchReview) {
       Reminders.launchReview = false;
       Reminders.onReview?.call();
