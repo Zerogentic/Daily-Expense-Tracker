@@ -268,7 +268,15 @@ class _HeroCard extends StatelessWidget {
                 const SizedBox(height: 16),
                 Divider(height: 1, color: Colors.white.withValues(alpha: 0.1)),
                 const SizedBox(height: 14),
-                _MoneySplit(received: received, spent: spent, invested: invested, left: net),
+                _MoneySplit(
+                  received: received,
+                  spent: spent,
+                  invested: invested,
+                  left: net,
+                  cardBills: state.cardBillsPaidIn(state.month),
+                  cardDue: state.cardDueFrom(state.month),
+                  free: state.freeCashIn(state.month),
+                ),
               ],
             ),
           ),
@@ -281,7 +289,18 @@ class _HeroCard extends StatelessWidget {
 /// Where the month's money went, as an equation that visibly adds up:
 /// Received = Spent + Invested + Left over.
 class _MoneySplit extends StatelessWidget {
-  const _MoneySplit({required this.received, required this.spent, required this.invested, required this.left});
+  const _MoneySplit({
+    required this.received,
+    required this.spent,
+    required this.invested,
+    required this.left,
+    this.cardBills = 0,
+    this.cardDue = 0,
+    this.free = 0,
+  });
+
+  /// Credit card bills paid this month, card spends due next month, and what's free after both.
+  final double cardBills, cardDue, free;
 
   final double received;
   final double spent;
@@ -374,6 +393,16 @@ class _MoneySplit extends StatelessWidget {
             row(AppColors.receive, 'Left over', money(left), note: share(left), strong: true)
           else
             row(AppColors.bad, 'Spent more than came in', money(-left), strong: true),
+          if (cardBills > 0 || cardDue > 0) ...[
+            const SizedBox(height: 10),
+            Divider(height: 1, color: Colors.white.withValues(alpha: 0.1)),
+            if (cardBills > 0)
+              row(const Color(0xFF818CF8), 'Card bills paid', '−${money(cardBills)}', note: 'last month\'s spends'),
+            if (cardDue > 0)
+              row(const Color(0xFF818CF8), 'Card spends to pay next month', '+${money(cardDue)}'),
+            row(free >= 0 ? AppColors.receive : AppColors.bad, 'Free to save or invest',
+                free >= 0 ? money(free) : '−${money(-free)}', strong: true),
+          ],
         ],
     );
   }

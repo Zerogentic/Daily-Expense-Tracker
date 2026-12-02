@@ -105,7 +105,8 @@ class MonthReport {
     final spent = s.spentIn(m), received = s.receivedIn(m), invested = s.savedIn(m);
     final prev = back(1);
     final prevSpent = s.spentIn(prev), prevIn = s.receivedIn(prev);
-    double left(DateTime x) => math.max(0, s.receivedIn(x) - s.spentIn(x) - s.savedIn(x));
+    // What was really free: after card bills paid, before card spends still due.
+    double left(DateTime x) => math.max(0, s.freeCashIn(x));
 
     // ---- What changed: categories that moved most against their 3-month average.
     final keys = <String>{

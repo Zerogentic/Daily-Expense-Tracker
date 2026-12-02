@@ -81,7 +81,7 @@ class TxnTile extends StatelessWidget {
             Builder(builder: (context) {
               final net = state.netAmount(txn);
               final reduced = net < txn.amount - 0.005;
-              final gone = txn.excluded || net <= 0;
+              final gone = txn.excluded || net <= 0 || txn.isCardBill;
               final sign = txn.isExpense ? '−' : '+';
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -119,6 +119,9 @@ Color amountColor(Txn t) => t.isSaving ? AppColors.accent2 : (t.isExpense ? AppC
 
 /// Why an amount isn't counted, as a small tag (instead of striking it out).
 Widget _statusTag(AppState state, Txn t) {
+  if (t.isCardBill) {
+    return Tag('Card bill · for ${monthShort(DateTime(t.date.year, t.date.month - 1))}', color: const Color(0xFF818CF8));
+  }
   if (!t.excluded && t.isExpense) return const Tag('Refunded', color: AppColors.receive);
   if (!t.excluded) return const Tag('Refund', color: AppColors.receive);
   return const Tag('Not counted');
@@ -533,7 +536,7 @@ class _TxnDetails extends StatelessWidget {
             const SizedBox(height: 20),
             Builder(builder: (context) {
               final net = state.netAmount(txn);
-              final gone = net <= 0;
+              final gone = net <= 0 || txn.isCardBill;
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
@@ -567,6 +570,32 @@ class _TxnDetails extends StatelessWidget {
                 onTap: () => renamePayee(context, txn)),
             _row('Amount', '${money(txn.amount)} · ${dayMonth(txn.date)}, ${timeOfDay(txn.date)}',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AddTxnScreen(existing: txn)))),
+            if (txn.isExpense && !txn.isCardBill && !txn.isSaving) ...[
+              Material(
+                color: AppColors.surface2,
+                borderRadius: BorderRadius.circular(14),
+                clipBehavior: Clip.antiAlias,
+                child: SwitchListTile(
+                  value: state.onCard(txn),
+                  activeThumbColor: AppColors.accent,
+                  secondary: const Icon(Icons.credit_card_rounded, color: Color(0xFF818CF8)),
+                  title: const Text('Paid by credit card'),
+                  subtitle: const Text('Counted now, paid with next month\'s card bill',
+                      style: TextStyle(color: AppColors.muted, fontSize: 12.5)),
+                  onChanged: (on) => state.setOnCard(txn, on),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (txn.isCardBill)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  'A credit card bill: the purchases were counted when you made them, so this isn\'t counted again. '
+                  'It does lower what\'s free to save this month.',
+                  style: const TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.4),
+                ),
+              ),
             if (movesToNextMonth(txn)) ...[
               Material(
                 color: AppColors.surface2,

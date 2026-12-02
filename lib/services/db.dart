@@ -13,7 +13,7 @@ class AppDb {
     final dir = await getDatabasesPath();
     final db = await openDatabase(
       p.join(dir, 'money.db'),
-      version: 9,
+      version: 10,
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) await _upgradeToV2(db);
         if (oldVersion < 3) await _upgradeToV3(db);
@@ -23,6 +23,7 @@ class AppDb {
         if (oldVersion < 7) await _upgradeToV7(db);
         if (oldVersion < 8) await _upgradeToV8(db);
         if (oldVersion < 9) await _upgradeToV9(db);
+        if (oldVersion < 10) await _upgradeToV10(db);
       },
       onCreate: (db, version) async {
         await db.execute('''
@@ -61,6 +62,7 @@ class AppDb {
         await _upgradeToV7(db);
         await _upgradeToV8(db);
         await _upgradeToV9(db);
+        await _upgradeToV10(db);
       },
     );
     return AppDb._(db);
@@ -105,6 +107,21 @@ class AppDb {
   static Future<void> _upgradeToV9(Database db) async {
     await db.execute('CREATE TABLE IF NOT EXISTS spend_labels (txn_id INTEGER PRIMARY KEY, label INTEGER NOT NULL)');
   }
+
+  /// v10: "Paid by credit card", as you set it (overrides what the SMS says).
+  static Future<void> _upgradeToV10(Database db) async {
+    await db.execute('CREATE TABLE IF NOT EXISTS card_flags (txn_id INTEGER PRIMARY KEY, on_card INTEGER NOT NULL)');
+  }
+
+  Future<Map<int, bool>> cardFlags() async => {
+        for (final r in await _db.query('card_flags')) r['txn_id'] as int: r['on_card'] == 1,
+      };
+
+  Future<void> setCardFlag(int txnId, bool onCard) => _db.insert(
+        'card_flags',
+        {'txn_id': txnId, 'on_card': onCard ? 1 : 0},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
 
   Future<Map<int, int>> spendLabels() async => {
         for (final r in await _db.query('spend_labels')) r['txn_id'] as int: r['label'] as int,
@@ -306,7 +323,7 @@ class AppDb {
       _db.insert('settings', {'key': key, 'value': value}, conflictAlgorithm: ConflictAlgorithm.replace);
 
   Future<void> clearAll() async {
-    for (final table in ['txns', 'budgets', 'bills', 'rules', 'settings', 'categories', 'aliases', 'refunds', 'people', 'ledger', 'spend_labels']) {
+    for (final table in ['txns', 'budgets', 'bills', 'rules', 'settings', 'categories', 'aliases', 'refunds', 'people', 'ledger', 'spend_labels', 'card_flags']) {
       await _db.delete(table);
     }
   }

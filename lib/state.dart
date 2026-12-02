@@ -40,6 +40,7 @@ class AppState extends ChangeNotifier {
     }
     Reminders.scheduleMonthlyReport();
     _labels = {for (final e in (await _db.spendLabels()).entries) e.key: SpendLabel.values[e.value]};
+    _cardFlags = await _db.cardFlags();
     _learnLabels();
     reviewReminderAsked = await _db.getSetting('review_reminder') != null;
     reviewReminder = await _db.getSetting('review_reminder') == '1';
@@ -380,6 +381,37 @@ class AppState extends ChangeNotifier {
       at: DateTime(now.year, now.month, now.day + Reminders.afterDays, 10),
     );
   }
+
+  // ---------- Credit cards: spend now, pay next month ----------
+
+  Map<int, bool> _cardFlags = {};
+
+  /// Bought on a credit card: counted as spending now, paid with next month's bill.
+  bool onCard(Txn t) {
+    if (!t.isExpense || t.isCardBill || t.isSaving) return false;
+    final own = t.id == null ? null : _cardFlags[t.id];
+    return own ?? (false);
+  }
+
+  Future<void> setOnCard(Txn t, bool on) async {
+    if (t.id == null) return;
+    _cardFlags[t.id!] = on;
+    await _db.setCardFlag(t.id!, on);
+    notifyListeners();
+  }
+
+  bool _inCalendarMonth(Txn t, DateTime m) => t.date.year == m.year && t.date.month == m.month;
+
+  /// Credit card bills paid in [m] (for earlier card spends).
+  double cardBillsPaidIn(DateTime m) =>
+      txns.where((t) => t.isCardBill && _inCalendarMonth(t, m)).fold(0, (s, t) => s + t.amount);
+
+  /// Card spends counted in [m] that are paid with next month's bill.
+  double cardDueFrom(DateTime m) => txnsIn(m).where((t) => t.countsAsSpend && onCard(t)).fold(0, (s, t) => s + counted(t));
+
+  /// What's really free after card bills: left over, minus card bills paid this
+  /// month, plus this month's card spends (counted, but not paid yet).
+  double freeCashIn(DateTime m) => receivedIn(m) - spentIn(m) - savedIn(m) - cardBillsPaidIn(m) + cardDueFrom(m);
 
   // ---------- Insights ----------
 
@@ -1036,6 +1068,7 @@ class AppState extends ChangeNotifier {
     if (reviewReminderAsked) await _db.setSetting('review_reminder', reviewReminder ? '1' : '0');
     _labels = {};
     _learnedLabels = {};
+    _cardFlags = {};
     setAside = null;
     dismissedNudges = {};
     txns = [];

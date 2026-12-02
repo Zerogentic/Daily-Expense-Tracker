@@ -322,4 +322,18 @@ void main() {
     await state.setSetAside(18000);
     expect(state.setAside, 18000);
   });
+
+  test('Credit card: bill paid lowers what is free, card spends due next month add back', () async {
+    final m = DateTime(2026, 12);
+    await add('Acme', 85000, TxnType.credit, 'salary', DateTime(2026, 12, 1));
+    final groceries = await add('BigBasket', 6000, TxnType.debit, 'groceries', DateTime(2026, 12, 3));
+    await add('Rent', 18000, TxnType.debit, 'bills', DateTime(2026, 12, 4));
+    await add('HDFC Credit Card', 15000, TxnType.debit, 'card_payment', DateTime(2026, 12, 2));
+    expect(state.spentIn(m), 24000); // the bill isn't spending
+    expect(state.cardBillsPaidIn(m), 15000);
+    expect(state.freeCashIn(m), 85000 - 24000 - 15000);
+    await state.setOnCard(groceries, true);
+    expect(state.cardDueFrom(m), 6000);
+    expect(state.freeCashIn(m), 85000 - 24000 - 15000 + 6000);
+  });
 }

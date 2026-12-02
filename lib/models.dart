@@ -78,7 +78,10 @@ class Txn {
   bool get isSaving => categoryFor(category).saving;
 
   /// Spending: money out that isn't savings.
-  bool get countsAsSpend => isExpense && !excluded && !isSaving;
+  /// Paying a credit card bill: the card spends were already counted.
+  bool get isCardBill => isExpense && category == 'card_payment';
+
+  bool get countsAsSpend => isExpense && !excluded && !isSaving && !isCardBill;
 
   /// Money put into savings and investments.
   bool get countsAsSaving => isExpense && !excluded && isSaving;
