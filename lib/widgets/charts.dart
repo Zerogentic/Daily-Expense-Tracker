@@ -219,7 +219,8 @@ class _DonutPainter extends CustomPainter {
   bool shouldRepaint(_DonutPainter old) => old.values != values || old.colors != colors;
 }
 
-/// Money out vs money in per month, as paired bars. Tap a month to see its amounts.
+/// Money out vs money in per month, as paired bars. Tap a month to see its amounts
+/// (the current month's are already at the top of the Overview).
 class FlowBars extends StatefulWidget {
   const FlowBars({
     super.key,
@@ -249,7 +250,7 @@ class _FlowBarsState extends State<FlowBars> {
   Widget build(BuildContext context) {
     final spent = widget.spent, received = widget.received, saved = widget.saved;
     final n = spent.length;
-    final picked = (_picked ?? n - 1).clamp(0, n - 1).toInt();
+    final picked = _picked == null ? null : _picked!.clamp(0, n - 1).toInt();
     final maxV = [...spent, ...received, ...?saved].fold<double>(0, math.max);
     const labelSpace = 40.0;
     final barArea = widget.height - labelSpace;
@@ -257,7 +258,7 @@ class _FlowBarsState extends State<FlowBars> {
     final barWidth = n <= 2 ? 22.0 : (n <= 4 ? 16.0 : 12.0);
 
     Widget series(int i) {
-      final on = i == picked;
+      final on = picked == null || i == picked;
       Widget bar(double v, Color c) => Container(
             width: barWidth,
             height: h(v),
@@ -284,16 +285,28 @@ class _FlowBarsState extends State<FlowBars> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // The picked month's numbers, so the bars don't need an axis.
-        Wrap(
-          spacing: 16,
-          runSpacing: 6,
-          children: [
-            _Figure(label: 'Spent', value: spent[picked], color: AppColors.spent),
-            _Figure(label: 'Received', value: received[picked], color: AppColors.receive),
-            if (saved != null) _Figure(label: 'Invested', value: saved[picked], color: AppColors.accent2),
-          ],
-        ),
+        // A legend until a month is tapped, then that month's numbers.
+        if (picked == null)
+          Wrap(
+            spacing: 16,
+            runSpacing: 6,
+            children: [
+              const LegendDot(color: AppColors.spent, label: 'Spent'),
+              const LegendDot(color: AppColors.receive, label: 'Received'),
+              if (saved != null) const LegendDot(color: AppColors.accent2, label: 'Invested'),
+              const Text('Tap a month for amounts', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+            ],
+          )
+        else
+          Wrap(
+            spacing: 16,
+            runSpacing: 6,
+            children: [
+              _Figure(label: 'Spent', value: spent[picked], color: AppColors.spent),
+              _Figure(label: 'Received', value: received[picked], color: AppColors.receive),
+              if (saved != null) _Figure(label: 'Invested', value: saved[picked], color: AppColors.accent2),
+            ],
+          ),
         const SizedBox(height: 14),
         SizedBox(
           height: widget.height,
@@ -304,7 +317,7 @@ class _FlowBarsState extends State<FlowBars> {
                 Expanded(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _picked = i),
+                    onTap: () => setState(() => _picked = _picked == i ? null : i),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [

@@ -36,8 +36,7 @@ class HomeScreen extends StatelessWidget {
           _Header(state: state),
           const SizedBox(height: 10),
           _HeroCard(state: state, spent: spent, received: received, onSetBudget: onOpenBudgets),
-          const ReportCard(),
-          const NudgeCard(),
+          const AttentionCard(),
           const SizedBox(height: 12),
           const SpendMixCard(),
           if (bills.isNotEmpty) ...[
@@ -268,14 +267,11 @@ class _HeroCard extends StatelessWidget {
                 const SizedBox(height: 16),
                 Divider(height: 1, color: Colors.white.withValues(alpha: 0.1)),
                 const SizedBox(height: 14),
-                _MoneySplit(
+                _HeroTrio(
                   received: received,
-                  spent: spent,
                   invested: invested,
-                  left: net,
-                  cardBills: state.cardBillsPaidIn(state.month),
-                  cardDue: state.cardDueFrom(state.month),
-                  free: state.freeCashIn(state.month),
+                  free: state.freeCashIn(m),
+                  cardBills: state.cardBillsPaidIn(m),
                 ),
               ],
             ),
@@ -288,122 +284,43 @@ class _HeroCard extends StatelessWidget {
 
 /// Where the month's money went, as an equation that visibly adds up:
 /// Received = Spent + Invested + Left over.
-class _MoneySplit extends StatelessWidget {
-  const _MoneySplit({
-    required this.received,
-    required this.spent,
-    required this.invested,
-    required this.left,
-    this.cardBills = 0,
-    this.cardDue = 0,
-    this.free = 0,
-  });
+/// Received, invested and what's free to save: one number each.
+class _HeroTrio extends StatelessWidget {
+  const _HeroTrio({required this.received, required this.invested, required this.free, required this.cardBills});
 
-  /// Credit card bills paid this month, card spends due next month, and what's free after both.
-  final double cardBills, cardDue, free;
-
-  final double received;
-  final double spent;
-
-  /// Net of money taken back out of savings; negative when more came out than went in.
-  final double invested;
-
-  /// Received - spent - invested; negative when spending went past what came in.
-  final double left;
+  final double received, invested, free, cardBills;
 
   @override
   Widget build(BuildContext context) {
-    const soft = heroSoft;
-    final putIn = invested > 0 ? invested : 0.0;
-    final scale = [received, spent + putIn].reduce((a, b) => a > b ? a : b);
-    int flex(double v) => scale <= 0 || v <= 0 ? 0 : (v / scale * 1000).round().clamp(1, 1000).toInt();
-    String share(double v) => received <= 0 || v <= 0 ? '' : '${(v / received * 100).round()}%';
-
-    Widget row(Color color, String label, String value, {String note = '', bool strong = false}) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 9),
-        child: Row(
-          children: [
-            Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(label,
-                  style: TextStyle(
-                      fontSize: 13.5,
-                      color: strong ? Colors.white : soft,
-                      fontWeight: strong ? FontWeight.w700 : FontWeight.w500)),
-            ),
-            if (note.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(right: 10),
-                child: Text(note, style: const TextStyle(fontSize: 12, color: soft)),
-              ),
-            Text(value,
-                style: TextStyle(
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w800,
-                    color: strong ? (color == AppColors.bad ? AppColors.bad : AppColors.receive) : Colors.white)),
-          ],
-        ),
-      );
-    }
-
-    final bars = [
-      if (flex(spent) > 0) Expanded(flex: flex(spent), child: Container(color: AppColors.spent)),
-      if (flex(putIn) > 0) Expanded(flex: flex(putIn), child: Container(color: AppColors.accent2)),
-      if (flex(left) > 0) Expanded(flex: flex(left), child: Container(color: AppColors.receive)),
-    ];
-
-    return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    Widget cell(String label, String value, Color color, {String? note}) => Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.south_west_rounded, size: 15, color: AppColors.receive),
-              const SizedBox(width: 6),
-              const Expanded(
-                child: Text('Received this month',
-                    style: TextStyle(fontSize: 13, color: soft, fontWeight: FontWeight.w600)),
+              Text(label, style: const TextStyle(fontSize: 12, color: heroSoft, fontWeight: FontWeight.w500)),
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(value, style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, color: color)),
               ),
-              Text(money(received),
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.receive)),
+              if (note != null)
+                Text(note, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11, color: heroSoft)),
             ],
           ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: SizedBox(
-              height: 8,
-              child: Row(
-                children: bars.isEmpty ? [Expanded(child: Container(color: Colors.white.withValues(alpha: 0.1)))] : bars,
-              ),
-            ),
-          ),
-          const SizedBox(height: 2),
-          row(AppColors.spent, 'Spent', money(spent), note: share(spent)),
-          if (invested >= 0)
-            row(AppColors.accent2, 'Invested', money(invested), note: share(invested))
-          else
-            row(AppColors.accent2, 'Taken out of savings', '+${money(-invested)}'),
-          if (left >= 0)
-            row(AppColors.receive, 'Left over', money(left), note: share(left), strong: true)
-          else
-            row(AppColors.bad, 'Spent more than came in', money(-left), strong: true),
-          if (cardBills > 0 || cardDue > 0) ...[
-            const SizedBox(height: 10),
-            Divider(height: 1, color: Colors.white.withValues(alpha: 0.1)),
-            if (cardBills > 0)
-              row(const Color(0xFF818CF8), 'Card bills paid', '−${money(cardBills)}', note: 'last month\'s spends'),
-            if (cardDue > 0)
-              row(const Color(0xFF818CF8), 'Card spends to pay next month', '+${money(cardDue)}'),
-            row(free >= 0 ? AppColors.receive : AppColors.bad, 'Free to save or invest',
-                free >= 0 ? money(free) : '−${money(-free)}', strong: true),
-          ],
-        ],
+        );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        cell('Received', money(received), Colors.white),
+        cell(invested >= 0 ? 'Invested' : 'Taken out', money(invested.abs()), Colors.white),
+        cell(
+          free >= 0 ? 'Free to save' : 'Short by',
+          money(free.abs()),
+          free >= 0 ? AppColors.receive : AppColors.bad,
+          note: cardBills > 0 ? 'after card bills' : null,
+        ),
+      ],
     );
   }
 }
@@ -447,18 +364,9 @@ class _BreakdownState extends State<_Breakdown> {
                 children: [
                   Text(label,
                       style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: selected ? AppColors.text : AppColors.muted)),
-                  const SizedBox(height: 3),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      '${amount < 0 ? '−' : ''}${money(amount.abs())}',
-                      style: TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w800, color: selected ? color : AppColors.text),
-                    ),
-                  ),
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: selected ? color : AppColors.muted)),
                 ],
               ),
             ),

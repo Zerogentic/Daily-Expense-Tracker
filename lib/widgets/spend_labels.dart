@@ -44,11 +44,11 @@ class SpendMixCard extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           ClipRRect(
             borderRadius: BorderRadius.circular(6),
             child: SizedBox(
-              height: 10,
+              height: 8,
               child: Row(
                 children: [
                   for (final l in SpendLabel.values)
@@ -57,7 +57,7 @@ class SpendMixCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           Row(
             children: [
               for (final l in SpendLabel.values)
@@ -81,8 +81,20 @@ class SpendMixCard extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 14),
-          RegretCost(regret: regret),
+          if (regret > 0) ...[
+            const SizedBox(height: 10),
+            Text.rich(
+              TextSpan(
+                style: const TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.35),
+                children: [
+                  const TextSpan(text: 'Regret invested instead: '),
+                  TextSpan(
+                      text: '${moneyShort(AppState.sipValue(regret, 10))} in 10 years',
+                      style: const TextStyle(color: AppColors.good, fontWeight: FontWeight.w700)),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

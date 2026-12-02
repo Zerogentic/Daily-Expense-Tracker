@@ -60,6 +60,21 @@ Future<void> runInsight(BuildContext context, Insight i) async {
   await state.dismissNudge(i.key);
 }
 
+/// One card on the Overview for what matters most right now: a nudge,
+/// else last month's report during the first week.
+class AttentionCard extends StatelessWidget {
+  const AttentionCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final now = DateTime.now();
+    final current = state.month.year == now.year && state.month.month == now.month;
+    if (current && nudges(state).isNotEmpty) return const NudgeCard();
+    return const ReportCard();
+  }
+}
+
 /// The one nudge that matters most right now, on the Overview.
 class NudgeCard extends StatelessWidget {
   const NudgeCard({super.key});
@@ -140,8 +155,9 @@ class ReportCard extends StatelessWidget {
     final state = AppScope.of(context);
     final now = DateTime.now();
     final current = state.month.year == now.year && state.month.month == now.month;
-    if (current && now.day > 7) return const SizedBox.shrink();
-    final m = current ? DateTime(now.year, now.month - 1) : state.month;
+    // Only in the first week; any other time the report button at the top opens it.
+    if (!current || now.day > 7) return const SizedBox.shrink();
+    final m = DateTime(now.year, now.month - 1);
     if (state.txnsIn(m).isEmpty) return const SizedBox.shrink();
     final report = MonthReport.build(state, m);
     return Padding(
