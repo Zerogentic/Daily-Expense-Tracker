@@ -267,12 +267,7 @@ class _HeroCard extends StatelessWidget {
                 const SizedBox(height: 16),
                 Divider(height: 1, color: Colors.white.withValues(alpha: 0.1)),
                 const SizedBox(height: 14),
-                _HeroTrio(
-                  received: received,
-                  invested: invested,
-                  free: state.freeCashIn(m),
-                  cardBills: state.cardBillsPaidIn(m),
-                ),
+                _HeroTrio(received: received, invested: invested, left: net),
               ],
             ),
           ),
@@ -284,11 +279,12 @@ class _HeroCard extends StatelessWidget {
 
 /// Where the month's money went, as an equation that visibly adds up:
 /// Received = Spent + Invested + Left over.
-/// Received, invested and what's free to save: one number each.
+/// Received, invested and left over (received − total spent − invested).
+/// Card bill payments aren't in total spent: the card purchases already are.
 class _HeroTrio extends StatelessWidget {
-  const _HeroTrio({required this.received, required this.invested, required this.free, required this.cardBills});
+  const _HeroTrio({required this.received, required this.invested, required this.left});
 
-  final double received, invested, free, cardBills;
+  final double received, invested, left;
 
   @override
   Widget build(BuildContext context) {
@@ -315,10 +311,9 @@ class _HeroTrio extends StatelessWidget {
         cell('Received', money(received), Colors.white),
         cell(invested >= 0 ? 'Invested' : 'Taken out', money(invested.abs()), Colors.white),
         cell(
-          free >= 0 ? 'Free to save' : 'Short by',
-          money(free.abs()),
-          free >= 0 ? AppColors.receive : AppColors.bad,
-          note: cardBills > 0 ? 'after card bills' : null,
+          left >= 0 ? 'Left over' : 'Overspent',
+          money(left.abs()),
+          left >= 0 ? AppColors.receive : AppColors.bad,
         ),
       ],
     );
