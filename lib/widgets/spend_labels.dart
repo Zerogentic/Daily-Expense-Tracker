@@ -14,7 +14,7 @@ class SpendMixCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final totals = state.labelTotals(state.month);
+    final totals = state.labelTotalsFor(state.period);
     final total = totals.values.fold<double>(0, (s, v) => s + v);
     if (total <= 0) return const SizedBox.shrink();
     final waiting = state.toReview.length;

@@ -143,5 +143,13 @@ void main() {
     await shot(tester, '12_report');
     await tester.drag(find.byType(ListView).last, const Offset(0, -700));
     await shot(tester, '13_report_actions');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView).first, const Offset(0, 3000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.expand_more_rounded));
+    await shot(tester, '14_period_picker');
+    await tester.tap(find.text('This year'));
+    await shot(tester, '15_year');
   });
 }

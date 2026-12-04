@@ -1,4 +1,5 @@
 import 'package:expensetracker/models.dart';
+import 'package:expensetracker/period.dart';
 import 'package:expensetracker/services/insights.dart';
 import 'package:expensetracker/services/categorizer.dart';
 import 'package:expensetracker/services/db.dart';
@@ -335,5 +336,36 @@ void main() {
     await state.setOnCard(groceries, true);
     expect(state.cardDueFrom(m), 6000);
     expect(state.freeCashIn(m), 85000 - 24000 - 15000 + 6000);
+  });
+
+  test('Periods: year, financial year, ranges and totals across months', () async {
+    expect(Period.year(2026).label, '2026');
+    final fy = Period.fiscalYear(DateTime(2026, 2));
+    expect(fy.start, DateTime(2025, 4));
+    expect(fy.end, DateTime(2026, 3));
+    expect(fy.label, 'FY 2025–26');
+    expect(Period.fiscalYear(DateTime(2026, 4)).start, DateTime(2026, 4));
+    final r = Period.range(DateTime(2026, 6), DateTime(2026, 1));
+    expect(r.count, 6);
+    expect(r.label, 'Jan – Jun 2026');
+    expect(Period.range(DateTime(2025, 11), DateTime(2026, 2)).label, 'Nov 2025 – Feb 2026');
+    expect(Period.last12(DateTime(2026, 12)).start, DateTime(2026, 1));
+    expect(Period.year(2025).shifted(1), Period.year(2026));
+
+    await add('Acme', 50000, TxnType.credit, 'salary', DateTime(2025, 5, 2));
+    await add('Swiggy', 400, TxnType.debit, 'food', DateTime(2025, 5, 9));
+    await add('Swiggy', 600, TxnType.debit, 'food', DateTime(2026, 1, 9));
+    // Salary on 30 March counts in April, the next financial year.
+    await add('Acme', 50000, TxnType.credit, 'salary', DateTime(2026, 3, 30));
+    final fy25 = Period.fiscalYear(DateTime(2025, 5));
+    expect(state.sumOver(fy25, state.spentIn), 1000);
+    expect(state.sumOver(fy25, state.receivedIn), 50000);
+    expect(state.breakdownFor(fy25, Segment.spent).single.value, 1000);
+    expect(state.sumOver(Period.year(2026), state.spentIn), 600);
+    state.setPeriod(Period.year(2025));
+    expect(state.isMonthView, isFalse);
+    state.setPeriod(Period.month(DateTime(2026, 1)));
+    expect(state.isMonthView, isTrue);
+    expect(state.month, DateTime(2026, 1));
   });
 }

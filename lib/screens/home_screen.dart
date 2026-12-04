@@ -6,6 +6,7 @@ import '../state.dart';
 import '../theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/insight_widgets.dart';
+import '../widgets/period_widgets.dart';
 import '../widgets/spend_labels.dart';
 import '../widgets/txn_widgets.dart';
 import 'activity_screen.dart';
@@ -22,12 +23,16 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final m = state.month;
-    final spent = state.spentIn(m);
-    final received = state.receivedIn(m);
-    final trend = state.spendTrend(6);
-    final inTrend = state.receivedTrend(6);
-    final recent = state.txnsIn(m).take(5).toList();
-    final bills = state.isCurrentMonth ? state.unpaidBillsThisMonth.take(3).toList() : <Bill>[];
+    final p = state.period;
+    final multi = !p.isMonth;
+    final spent = state.sumOver(p, state.spentIn);
+    final received = state.sumOver(p, state.receivedIn);
+    // Bars: the period's months so far, or the 6 months up to this one.
+    final flowMonths = multi
+        ? p.months.where((x) => !x.isAfter(state.latestMonth)).toList()
+        : [for (var i = 5; i >= 0; i--) DateTime(m.year, m.month - i)];
+    final recent = state.txnsInPeriod(p).take(5).toList();
+    final bills = !multi && state.isCurrentMonth ? state.unpaidBillsThisMonth.take(3).toList() : <Bill>[];
 
     return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -35,7 +40,14 @@ class HomeScreen extends StatelessWidget {
         children: [
           _Header(state: state),
           const SizedBox(height: 10),
-          _HeroCard(state: state, spent: spent, received: received, onSetBudget: onOpenBudgets),
+          _HeroCard(
+            state: state,
+            spent: spent,
+            received: received,
+            invested: state.sumOver(p, state.netSavedIn),
+            months: multi ? state.monthsSoFar(p) : null,
+            onSetBudget: onOpenBudgets,
+          ),
           const AttentionCard(),
           const SizedBox(height: 12),
           const SpendMixCard(),
@@ -48,10 +60,11 @@ class HomeScreen extends StatelessWidget {
           ],
           const SectionTitle('By category'),
           _Breakdown(state: state),
-          const SectionTitle('Cash flow'),
+          SectionTitle(multi ? 'Month by month' : 'Cash flow'),
           Builder(builder: (context) {
-            final spentT = trend.map((e) => e.value).toList();
-            final savedT = state.savedTrend(6);
+            final spentT = flowMonths.map(state.spentIn).toList();
+            final inTrend = flowMonths.map(state.receivedIn).toList();
+            final savedT = flowMonths.map(state.savedIn).toList();
             // Start at the first month with any money, so new users don't see empty months.
             var first = 0;
             while (first < spentT.length - 1 && spentT[first] <= 0 && inTrend[first] <= 0 && savedT[first] <= 0) {
@@ -59,12 +72,12 @@ class HomeScreen extends StatelessWidget {
             }
             final anySaved = savedT.skip(first).any((v) => v > 0);
             return Panel(
-              key: ValueKey('flow-${state.month}'),
+              key: ValueKey('flow-${p.label}'),
               child: FlowBars(
                 spent: spentT.sublist(first),
                 received: inTrend.sublist(first),
                 saved: anySaved ? savedT.sublist(first) : null,
-                labels: trend.skip(first).map((e) => monthShort(e.key)).toList(),
+                labels: flowMonths.skip(first).map(monthShort).toList(),
               ),
             );
           }),
@@ -109,21 +122,36 @@ class _Header extends StatelessWidget {
                   children: [
                     _RoundIcon(
                       icon: Icons.chevron_left_rounded,
-                      onTap: () => state.shiftMonth(-1),
+                      onTap: () => state.shiftPeriod(-1),
                     ),
                     const SizedBox(width: 6),
                     Flexible(
-                      child: Text(
-                        monthTitle(state.month),
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.text, letterSpacing: -0.3),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => showPeriodPicker(context),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                state.period.label,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontSize: 22,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.text,
+                                    letterSpacing: -0.3),
+                              ),
+                            ),
+                            const Icon(Icons.expand_more_rounded, color: AppColors.muted),
+                          ],
+                        ),
                       ),
                     ),
                     const SizedBox(width: 6),
                     _RoundIcon(
                       icon: Icons.chevron_right_rounded,
-                      onTap: state.canGoForward ? () => state.shiftMonth(1) : null,
+                      onTap: state.canGoForwardPeriod ? () => state.shiftPeriod(1) : null,
                     ),
                   ],
                 ),
@@ -174,19 +202,28 @@ class _RoundIcon extends StatelessWidget {
 }
 
 class _HeroCard extends StatelessWidget {
-  const _HeroCard({required this.state, required this.spent, required this.received, required this.onSetBudget});
+  const _HeroCard({
+    required this.state,
+    required this.spent,
+    required this.received,
+    required this.invested,
+    required this.onSetBudget,
+    this.months,
+  });
 
   final AppState state;
   final double spent;
   final double received;
+  final double invested;
   final VoidCallback onSetBudget;
+
+  /// Set when showing several months: the months so far, for the monthly average.
+  final int? months;
 
   @override
   Widget build(BuildContext context) {
     final b = state.totalBudget;
     final fraction = (b == null || b <= 0) ? 0.0 : spent / b;
-    final m = state.month;
-    final invested = state.netSavedIn(m);
     final net = received - spent - invested;
 
     return Container(
@@ -229,7 +266,12 @@ class _HeroCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                if (b == null)
+                if (months != null)
+                  Text(
+                    'About ${money(spent / months!)} a month · $months month${months == 1 ? '' : 's'}',
+                    style: const TextStyle(color: heroSoft, fontSize: 13),
+                  )
+                else if (b == null)
                   GestureDetector(
                     onTap: onSetBudget,
                     child: const Text('Set a monthly budget →',
@@ -337,7 +379,7 @@ class _BreakdownState extends State<_Breakdown> {
   Widget build(BuildContext context) {
     final state = widget.state;
     final m = state.month;
-    final entries = state.breakdown(m, _segment);
+    final entries = state.breakdownFor(state.period, _segment);
     final positive = entries.where((e) => e.value > 0).toList();
     final positiveTotal = positive.fold<double>(0, (s, e) => s + e.value);
 
@@ -409,7 +451,10 @@ class _BreakdownState extends State<_Breakdown> {
                       surfaceTintColor: Colors.transparent,
                       title: Text(categoryFor(e.key).label),
                     ),
-                    body: ActivityScreen(category: e.key, month: m),
+                    body: state.isMonthView
+                        ? ActivityScreen(category: e.key, month: m)
+                        : PeriodTxnList(
+                            txns: state.txnsInPeriod(state.period).where((t) => t.category == e.key).toList()),
                   ),
                 )),
               ),

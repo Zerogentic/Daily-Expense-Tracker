@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import 'format.dart';
 import 'models.dart';
+import 'period.dart';
 import 'services/categorizer.dart';
 import 'services/db.dart';
 import 'services/reminders.dart';
@@ -106,6 +107,62 @@ class AppState extends ChangeNotifier {
     await _db.updateTxn(updated);
     txns[i] = updated;
     notifyListeners();
+  }
+
+  // ---------- Periods: a month, a year, a financial year or a range ----------
+
+  /// Null while showing one month at a time.
+  Period? _period;
+
+  Period get period => _period ?? Period.month(month);
+  bool get isMonthView => _period == null;
+
+  void setPeriod(Period p) {
+    if (p.isMonth) {
+      month = p.start;
+      _period = null;
+    } else {
+      _period = p;
+    }
+    notifyListeners();
+  }
+
+  /// The previous or next period of the same kind.
+  void shiftPeriod(int dir) {
+    if (_period == null) return shiftMonth(dir);
+    final next = _period!.shifted(dir);
+    if (next.start.isAfter(latestMonth)) return;
+    _period = next;
+    notifyListeners();
+  }
+
+  bool get canGoForwardPeriod => _period == null ? canGoForward : !_period!.shifted(1).start.isAfter(latestMonth);
+
+  /// Adds up a monthly figure over the months of [p].
+  double sumOver(Period p, double Function(DateTime) monthly) => p.months.fold(0.0, (s, m) => s + monthly(m));
+
+  /// Months of [p] that have started, for averages (at least 1).
+  int monthsSoFar(Period p) => p.months.where((m) => !m.isAfter(latestMonth)).length.clamp(1, p.count).toInt();
+
+  /// The period's transactions, newest month first.
+  List<Txn> txnsInPeriod(Period p) => [for (final m in p.months.reversed) ...txnsIn(m)];
+
+  List<MapEntry<String, double>> breakdownFor(Period p, Segment segment) {
+    final totals = <String, double>{};
+    for (final m in p.months) {
+      for (final e in breakdown(m, segment)) {
+        totals[e.key] = (totals[e.key] ?? 0) + e.value;
+      }
+    }
+    return totals.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+  }
+
+  Map<SpendLabel, double> labelTotalsFor(Period p) {
+    final out = {for (final l in SpendLabel.values) l: 0.0};
+    for (final m in p.months) {
+      labelTotals(m).forEach((l, v) => out[l] = out[l]! + v);
+    }
+    return out;
   }
 
   bool get isCurrentMonth {

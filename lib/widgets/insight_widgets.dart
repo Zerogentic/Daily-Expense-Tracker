@@ -69,6 +69,7 @@ class AttentionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final now = DateTime.now();
+    if (!state.isMonthView) return const SizedBox.shrink();
     final current = state.month.year == now.year && state.month.month == now.month;
     if (current && nudges(state).isNotEmpty) return const NudgeCard();
     return const ReportCard();
