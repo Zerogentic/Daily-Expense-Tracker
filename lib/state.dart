@@ -141,8 +141,13 @@ class AppState extends ChangeNotifier {
   /// Adds up a monthly figure over the months of [p].
   double sumOver(Period p, double Function(DateTime) monthly) => p.months.fold(0.0, (s, m) => s + monthly(m));
 
-  /// Months of [p] that have started, for averages (at least 1).
-  int monthsSoFar(Period p) => p.months.where((m) => !m.isAfter(latestMonth)).length.clamp(1, p.count).toInt();
+  /// Months of [p] with data so far (from your first transaction), for averages. At least 1.
+  int monthsSoFar(Period p) {
+    final first = txns.isEmpty
+        ? latestMonth
+        : txns.map((t) => DateTime(t.date.year, t.date.month)).reduce((a, b) => a.isBefore(b) ? a : b);
+    return p.months.where((m) => !m.isAfter(latestMonth) && !m.isBefore(first)).length.clamp(1, p.count).toInt();
+  }
 
   /// The period's transactions, newest month first.
   List<Txn> txnsInPeriod(Period p) => [for (final m in p.months.reversed) ...txnsIn(m)];

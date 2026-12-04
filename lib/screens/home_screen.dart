@@ -134,7 +134,7 @@ class _Header extends StatelessWidget {
                           children: [
                             Flexible(
                               child: Text(
-                                state.period.label,
+                                state.period.shortLabel,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                     fontSize: 22,

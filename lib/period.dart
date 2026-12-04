@@ -48,6 +48,9 @@ class Period {
             : '${monthShort(start)} ${start.year} – ${monthShort(end)} ${end.year}',
       };
 
+  /// Short enough for the Overview header: "Nov 2026" for a month.
+  String get shortLabel => kind == PeriodKind.month ? '${monthShort(start)} ${start.year}' : label;
+
   /// The same kind of period before (-1) or after (+1).
   Period shifted(int dir) => Period(kind == PeriodKind.last12 ? PeriodKind.custom : kind,
       DateTime(start.year, start.month + dir * count), count);
