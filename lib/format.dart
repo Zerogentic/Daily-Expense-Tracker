@@ -9,6 +9,9 @@ String money(double v) {
   return whole ? _inr0.format(v) : _inr2.format(v);
 }
 
+/// Whole rupees, for totals: ₹15,89,663.
+String moneyRound(double v) => _inr0.format(v.roundToDouble());
+
 /// Short form for charts: ₹950, ₹12.5k, ₹1.2L.
 String moneyShort(double v) {
   if (v >= 10000000) return '₹${_trim(v / 10000000)}Cr';

@@ -546,10 +546,20 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// An Unknown spend you haven't labelled: we can't guess Need or Want for it.
+  bool isUnsorted(Txn t) =>
+      labelable(t) &&
+      t.category == 'other' &&
+      chosenLabel(t) == null &&
+      !_learnedLabels.containsKey(t.merchant.toLowerCase().trim());
+
+  /// Unknown spends not yet labelled, in [m].
+  double unsortedIn(DateTime m) => txnsIn(m).where(isUnsorted).fold(0.0, (s, t) => s + counted(t));
+
   Map<SpendLabel, double> labelTotals(DateTime m) {
     final out = {for (final l in SpendLabel.values) l: 0.0};
     for (final t in txnsIn(m)) {
-      if (!labelable(t)) continue;
+      if (!labelable(t) || isUnsorted(t)) continue;
       final l = labelOf(t);
       out[l] = out[l]! + counted(t);
     }

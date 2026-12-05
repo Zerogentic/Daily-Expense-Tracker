@@ -5,20 +5,26 @@ import '../models.dart';
 import '../screens/review_screen.dart';
 import '../state.dart';
 import '../theme.dart';
+import 'txn_widgets.dart';
 
 /// Overview card: how the month's spending splits into Need, Want and Regret,
 /// and what the Regret part would grow to if saved instead.
 class SpendMixCard extends StatelessWidget {
   const SpendMixCard({super.key});
 
+  static const _unsortedColor = Color(0xFF6B7280);
+
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final totals = state.labelTotalsFor(state.period);
-    final total = totals.values.fold<double>(0, (s, v) => s + v);
+    final p = state.period;
+    final totals = state.labelTotalsFor(p);
+    final unsorted = state.sumOver(p, state.unsortedIn);
+    final total = totals.values.fold<double>(0, (s, v) => s + v) + unsorted;
     if (total <= 0) return const SizedBox.shrink();
     final waiting = state.toReview.length;
-    final regret = totals[SpendLabel.regret] ?? 0;
+    final months = state.isMonthView ? 1 : state.monthsSoFar(p);
+    final regretPerMonth = (totals[SpendLabel.regret] ?? 0) / months;
     int flex(double v) => (v / total * 1000).round();
 
     return Panel(
@@ -53,6 +59,7 @@ class SpendMixCard extends StatelessWidget {
                 children: [
                   for (final l in SpendLabel.values)
                     if (flex(totals[l] ?? 0) > 0) Expanded(flex: flex(totals[l]!), child: Container(color: l.color)),
+                  if (flex(unsorted) > 0) Expanded(flex: flex(unsorted), child: Container(color: _unsortedColor)),
                 ],
               ),
             ),
@@ -74,22 +81,57 @@ class SpendMixCard extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 3),
-                      Text(money(totals[l] ?? 0),
-                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.text)),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(moneyRound(totals[l] ?? 0),
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.text)),
+                      ),
                     ],
                   ),
                 ),
             ],
           ),
-          if (regret > 0) ...[
+          if (unsorted > 0) ...[
             const SizedBox(height: 10),
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => openUnsorted(context),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(color: _unsortedColor, shape: BoxShape.circle)),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '${moneyRound(unsorted)} not sorted (Unknown category)',
+                        style: const TextStyle(fontSize: 12.5, color: AppColors.muted),
+                      ),
+                    ),
+                    const Text('Sort',
+                        style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.accent)),
+                    const Icon(Icons.chevron_right_rounded, size: 18, color: AppColors.accent),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          if (regretPerMonth >= 1) ...[
+            const SizedBox(height: 6),
             Text.rich(
               TextSpan(
                 style: const TextStyle(color: AppColors.muted, fontSize: 12.5, height: 1.35),
                 children: [
-                  const TextSpan(text: 'Regret invested instead: '),
                   TextSpan(
-                      text: '${moneyShort(AppState.sipValue(regret, 10))} in 10 years',
+                      text: months > 1
+                          ? '${moneyRound(regretPerMonth)} a month of regret, invested instead: '
+                          : 'Regret invested instead: '),
+                  TextSpan(
+                      text: '${moneyShort(AppState.sipValue(regretPerMonth, 10))} in 10 years',
                       style: const TextStyle(color: AppColors.good, fontWeight: FontWeight.w700)),
                 ],
               ),
@@ -99,6 +141,39 @@ class SpendMixCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The Unknown spends of the period, to give each a category or a label.
+void openUnsorted(BuildContext context) {
+  final state = AppScope.read(context);
+  final list = state.txnsInPeriod(state.period).where(state.isUnsorted).toList()
+    ..sort((a, b) => b.amount.compareTo(a.amount));
+  Navigator.of(context).push(MaterialPageRoute(
+    builder: (_) => Scaffold(
+      appBar: AppBar(
+        backgroundColor: AppColors.bg,
+        surfaceTintColor: Colors.transparent,
+        title: const Text('Not sorted'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 4, 4, 12),
+            child: Text(
+              'Biggest first. Tap one to give it a category or mark it Need, Want or Regret. '
+              'The app learns the payee for next time.',
+              style: TextStyle(color: AppColors.muted, height: 1.4),
+            ),
+          ),
+          Panel(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Column(children: [for (final t in list) TxnTile(t)]),
+          ),
+        ],
+      ),
+    ),
+  ));
 }
 
 /// "₹4,200 of regret is ₹50,400 a year, about ₹9.8L in 10 years in a SIP."

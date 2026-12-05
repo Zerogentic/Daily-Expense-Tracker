@@ -255,7 +255,7 @@ class _HeroCard extends StatelessWidget {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    money(spent),
+                    moneyRound(spent),
                     style: const TextStyle(
                       fontSize: 38,
                       fontWeight: FontWeight.w800,
@@ -268,7 +268,7 @@ class _HeroCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 if (months != null)
                   Text(
-                    'About ${money(spent / months!)} a month · $months month${months == 1 ? '' : 's'}',
+                    'About ${moneyRound(spent / months!)} a month · $months month${months == 1 ? '' : 's'}',
                     style: const TextStyle(color: heroSoft, fontSize: 13),
                   )
                 else if (b == null)
@@ -292,7 +292,7 @@ class _HeroCard extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          spent <= b ? '${money(b - spent)} left of ${money(b)}' : '${money(spent - b)} over budget',
+                          spent <= b ? '${moneyRound(b - spent)} left of ${moneyRound(b)}' : '${moneyRound(spent - b)} over budget',
                           style: TextStyle(
                             fontSize: 13,
                             color: spent <= b ? heroSoft : AppColors.spend,
@@ -350,11 +350,11 @@ class _HeroTrio extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        cell('Received', money(received), Colors.white),
-        cell(invested >= 0 ? 'Invested' : 'Taken out', money(invested.abs()), Colors.white),
+        cell('Received', moneyRound(received), Colors.white),
+        cell(invested >= 0 ? 'Invested' : 'Taken out', moneyRound(invested.abs()), Colors.white),
         cell(
           left >= 0 ? 'Left over' : 'Overspent',
-          money(left.abs()),
+          moneyRound(left.abs()),
           left >= 0 ? AppColors.receive : AppColors.bad,
         ),
       ],
@@ -573,7 +573,7 @@ class _CategoryRow extends StatelessWidget {
                         child: Text(category.label,
                             style: const TextStyle(fontWeight: FontWeight.w600, color: AppColors.text)),
                       ),
-                      Text('${amount < 0 ? '−' : ''}${money(amount.abs())}',
+                      Text('${amount < 0 ? '−' : ''}${moneyRound(amount.abs())}',
                           style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.text)),
                     ],
                   ),

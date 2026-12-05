@@ -1,3 +1,4 @@
+import 'package:expensetracker/format.dart';
 import 'package:expensetracker/models.dart';
 import 'package:expensetracker/period.dart';
 import 'package:expensetracker/services/insights.dart';
@@ -367,5 +368,18 @@ void main() {
     state.setPeriod(Period.month(DateTime(2026, 1)));
     expect(state.isMonthView, isTrue);
     expect(state.month, DateTime(2026, 1));
+  });
+
+  test('Unknown spends are not sorted until labelled; totals in whole rupees', () async {
+    final now = DateTime.now();
+    final m = DateTime(now.year, now.month);
+    final t1 = await add('Ramesh', 2000.40, TxnType.debit, 'other', now.subtract(const Duration(hours: 2)));
+    await add('Swiggy', 500, TxnType.debit, 'food', now.subtract(const Duration(hours: 1)));
+    expect(state.unsortedIn(m), closeTo(2000.40, 0.001));
+    expect(state.labelTotals(m)[SpendLabel.want], 500);
+    await state.setLabel(t1, SpendLabel.need);
+    expect(state.unsortedIn(m), 0);
+    expect(state.labelTotals(m)[SpendLabel.need], closeTo(2000.40, 0.001));
+    expect(moneyRound(1589662.50), '₹15,89,663');
   });
 }
